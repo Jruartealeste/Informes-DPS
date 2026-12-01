@@ -1,0 +1,275 @@
+{% from "_iconos.html" import icono %}
+<div class="drawer-overlay" onclick="cerrarSheet2(event)">
+  <div class="drawer" onclick="event.stopPropagation()">
+    <form hx-post="/tareas/{{ det.id }}/mail" hx-encoding="multipart/form-data" hx-target="#sheet-2-root" hx-swap="innerHTML">
+      <div class="drawer__header">
+        <div style="min-width:0">
+          <div class="drawer__kicker">Mail a responsables</div>
+          <div class="drawer__title">{{ det.detalle }}</div>
+        </div>
+        <div class="page-header__spacer"></div>
+        <button type="button" class="drawer__close" onclick="cerrarSheet2(event)" aria-label="Cerrar" title="Cerrar (Esc)">{{ icono("cerrar") }}</button>
+      </div>
+
+      <div class="drawer__body">
+        {% if error %}
+        <div class="field-warn">
+          <span>⚠</span>
+          <div>{{ error }}</div>
+        </div>
+        {% endif %}
+
+        <div class="field">
+          <div class="field__label">De</div>
+          {% if gmail_conectado %}
+          <div class="field-hint">
+            {{ remitente }}
+            <button type="button" class="btn-link" hx-post="/tareas/{{ det.id }}/mail/desconectar-gmail"
+                    hx-target="#sheet-2-root" hx-swap="innerHTML"
+                    hx-confirm="¿Desconectar tu Gmail? No vas a poder mandar mails desde la app hasta volver a conectarlo.">Desconectar</button>
+          </div>
+          {% else %}
+          <div class="field-warn">
+            <span>⚠</span>
+            <div>
+              Para mandar mails desde tu cuenta ({{ remitente }}), primero conectá tu Gmail. Se hace una sola vez.
+              Lo que ya escribiste acá se pierde al salir: si querés conservarlo, antes tocá «Guardar borrador».
+              <div style="margin-top:8px">
+                <a class="btn btn--primary" href="/auth/gmail/conectar"
+                   onclick="this.href='/auth/gmail/conectar?next='+encodeURIComponent(location.pathname+location.search)">Conectar Gmail</a>
+              </div>
+            </div>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="field">
+          <div class="field__label">Destinatarios</div>
+          {% if con_mail or sin_mail %}
+          <div class="combo__lista" style="position:static;border:1px solid var(--line);border-radius:7px;max-height:none">
+            {% for r in con_mail %}
+            <label class="combo__check-row">
+              <input type="checkbox" name="destinatario_ids" value="{{ r.id }}" {{ "checked" if r.id in seleccionados }}>
+              <span class="combo__check-row__nombre">{{ r.nombre }} <span style="color:var(--faint)">— {{ r.mail }}</span></span>
+            </label>
+            {% endfor %}
+            {% for r in sin_mail %}
+            <label class="combo__check-row is-inactivo">
+              <input type="checkbox" name="destinatario_ids" value="{{ r.id }}" {{ "checked" if r.id in seleccionados }}>
+              <span class="combo__check-row__nombre">{{ r.nombre }}</span>
+              <span class="combo__check-row__tag">sin mail</span>
+            </label>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div class="field-hint">Esta tarea todavía no tiene responsables asignados.</div>
+          {% endif %}
+          {% if sin_mail %}
+          <div class="field-hint">
+            {{ sin_mail | map(attribute='nombre') | join(', ') }} no {{ 'tiene' if sin_mail | length == 1 else 'tienen' }} mail cargado — no se les puede enviar todavía, pero se pueden tildar para dejar armado el borrador.
+            <a href="/responsables" hx-get="/responsables" hx-target="#sheet-2-root" hx-swap="innerHTML">Cargar mail →</a>
+          </div>
+          {% endif %}
+          {% if otros %}
+          {% set otros_tildados = otros | selectattr('id', 'in', seleccionados) | list %}
+          <details style="margin-top:8px" {{ "open" if otros_tildados or not (con_mail or sin_mail) }}>
+            <summary class="field-hint" style="cursor:pointer">Sumar otros responsables{% if otros_tildados %} ({{ otros_tildados | length }}){% endif %}</summary>
+            <div class="combo__lista" style="position:static;border:1px solid var(--line);border-radius:7px;max-height:200px;overflow:auto;margin-top:6px">
+              {% for r in otros %}
+              <label class="combo__check-row{{ ' is-inactivo' if not r.mail }}">
+                <input type="checkbox" name="destinatario_ids" value="{{ r.id }}" {{ "checked" if r.id in seleccionados }}>
+                <span class="combo__check-row__nombre">{{ r.nombre }}{% if r.mail %} <span style="color:var(--faint)">— {{ r.mail }}</span>{% endif %}</span>
+                {% if not r.mail %}<span class="combo__check-row__tag">sin mail</span>{% endif %}
+              </label>
+              {% endfor %}
+            </div>
+          </details>
+          {% endif %}
+        </div>
+
+        {% if cadena %}
+        <div class="field">
+          <label class="combo__check-row cadena-toggle" style="border:1px solid var(--line);border-radius:7px">
+            <input type="checkbox" name="misma_cadena" value="1" id="chk-misma-cadena"
+                   data-asunto-cadena="{{ cadena.asunto }}" data-asunto-libre="{{ asunto_libre }}"
+                   {{ "checked" if misma_cadena }}>
+            <span class="combo__check-row__nombre">Enviar en la misma cadena que el mail anterior</span>
+            <span class="info-tip">
+            <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
+            <span class="info-tip__panel" role="note">Se manda como respuesta, con el asunto de la cadena. Destildalo para mandar un mail nuevo con otro asunto.</span>
+          </span>
+          </label>
+        </div>
+        {% endif %}
+
+        <div class="field">
+          <div class="field__label">Asunto</div>
+          <input type="text" name="asunto" id="mail-asunto" value="{{ asunto }}" required
+                 {{ "readonly" if misma_cadena }}>
+        </div>
+
+        <div class="field">
+          <div class="field__label">Detalle a enviar</div>
+          <textarea name="cuerpo" rows="12" required>{{ cuerpo }}</textarea>
+        </div>
+
+        <div class="field">
+          <div class="field__label">Adjuntos</div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button type="button" class="btn btn--solo-icono" title="Adjuntar archivos" aria-label="Adjuntar archivos"
+                    onclick="this.parentNode.querySelector('input[type=file]').click()">{{ icono("adjuntar") }}</button>
+            <input type="file" name="archivos" multiple hidden
+                   onchange="adjuntosCambio(this, {{ det.id }})">
+            <span class="adjuntos-nombres field-hint" style="margin:0"></span>
+          </div>
+          <div class="field-hint">Hasta 4 MB en total se mandan adjuntos (no se guardan en la app, tampoco en borradores). Si pesan más, se suben a tu Drive (carpeta «OT - Adjuntos») y se agrega el link al mail, visible para cualquiera que lo tenga.</div>
+        </div>
+
+        <div class="field">
+          <div class="field__label">Programar envío <span style="color:var(--faint);font-weight:400">(opcional)</span></div>
+          <input type="datetime-local" name="programado_para" value="{{ programado_para }}" min="{{ programado_min }}" step="60">
+          <div class="field-hint">Elegí fecha y hora y tocá «Programar». Sale desde tu cuenta, de lunes a viernes entre las 8 y las 19 (si elegís otro momento, sale al arrancar el siguiente día hábil), con hasta unos minutos de demora. Sin archivos adjuntos: usá links de Drive. Se puede cancelar desde la sección Mails de la tarea.</div>
+        </div>
+      </div>
+      <script>
+      (function () {
+        var MAX = 4 * 1024 * 1024;
+        function post(url, datos) {
+          return fetch(url, { method: 'POST', body: new URLSearchParams(datos) }).then(function (r) {
+            return r.json().then(function (j) {
+              if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
+              return j;
+            });
+          });
+        }
+        function subir(url, f, estado) {
+          return new Promise(function (ok, fail) {
+            var x = new XMLHttpRequest();
+            x.open('PUT', url);
+            x.upload.onprogress = function (e) {
+              if (e.lengthComputable) estado.textContent = 'Subiendo ' + f.name + '… ' + Math.round(100 * e.loaded / e.total) + '%';
+            };
+            x.onload = function () {
+              if (x.status >= 200 && x.status < 300) {
+                try { ok(JSON.parse(x.responseText).id); } catch (e) { fail(new Error('Respuesta inesperada de Drive')); }
+              } else fail(new Error('Drive rechazó la subida (' + x.status + ')'));
+            };
+            x.onerror = function () { fail(new Error('Falló la subida a Drive')); };
+            x.send(f);
+          });
+        }
+        window.adjuntosCambio = function (input, tareaId) {
+          var estado = input.parentNode.querySelector('.adjuntos-nombres');
+          var archivos = Array.from(input.files);
+          var total = archivos.reduce(function (s, f) { return s + f.size; }, 0);
+          if (total <= MAX) { estado.textContent = archivos.map(function (f) { return f.name; }).join(', '); return; }
+          if (!confirm('Los archivos pesan ' + (total / 1048576).toFixed(1) + ' MB (más de 4 MB). ¿Subirlos a tu Drive y agregar los links al mail? Va a poder abrirlos cualquiera que tenga el link.')) {
+            input.value = ''; estado.textContent = ''; return;
+          }
+          var cuerpo = input.form.querySelector('textarea[name=cuerpo]');
+          var botones = input.form.querySelectorAll('button[type=submit]');
+          var form = input.form;
+          // mientras sube solo se bloquea "Guardar borrador"; "Enviar mail" queda
+          // disponible y manda el mail apenas termina la subida
+          var borrador = Array.from(botones).filter(function (b) { return b.value === 'borrador' || b.value === 'programar'; });
+          borrador.forEach(function (b) { b.disabled = true; });
+          form._subiendo = true;
+          window._subidasEnCurso = (window._subidasEnCurso || 0) + 1;
+          var lineas = [];
+          archivos.reduce(function (p, f) {
+            return p.then(function () {
+              estado.textContent = 'Preparando ' + f.name + '…';
+              return post('/tareas/' + tareaId + '/mail/drive/iniciar', { nombre: f.name, tipo: f.type, tamano: f.size })
+                .then(function (j) { return subir(j.url, f, estado); })
+                .then(function (id) { return post('/tareas/' + tareaId + '/mail/drive/compartir', { file_id: id }); })
+                .then(function (j) { lineas.push('- ' + f.name + ': ' + j.link); });
+            });
+          }, Promise.resolve()).then(function () {
+            cuerpo.value = cuerpo.value.replace(/\s+$/, '') + '\n\nArchivos:\n' + lineas.join('\n') + '\n';
+            estado.textContent = 'Subidos a Drive: ' + archivos.map(function (f) { return f.name; }).join(', ');
+          }).then(function () {
+            return null;
+          }, function (e) {
+            if (lineas.length) cuerpo.value = cuerpo.value.replace(/\s+$/, '') + '\n\nArchivos:\n' + lineas.join('\n') + '\n';
+            estado.textContent = '';
+            return e;
+          }).then(function (error) {
+            input.value = '';
+            form._subiendo = false;
+            window._subidasEnCurso -= 1;
+            borrador.forEach(function (b) { b.disabled = false; });
+            if (form._enviarAlTerminar) {
+              var accion = error ? 'borrador' : 'enviar';
+              form._enviarAlTerminar = false;
+              enviarEnSegundoPlano(form, accion, error);
+            } else if (error) {
+              alert('No se pudo subir a Drive: ' + error.message);
+            }
+          });
+        };
+
+        function aviso(texto, error) {
+          var d = document.createElement('div');
+          d.textContent = texto;
+          d.setAttribute('role', 'status');
+          d.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;max-width:90vw;padding:10px 16px;border-radius:8px;color:#fff;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);background:' + (error ? '#b3261e' : '#2e5e3a');
+          document.body.appendChild(d);
+          setTimeout(function () { d.remove(); }, error ? 9000 : 5000);
+        }
+
+        // el form ya no está en pantalla (se cerró la sheet) pero conserva sus valores
+        function enviarEnSegundoPlano(form, accion, errorSubida) {
+          var fd = new FormData(form);
+          fd.delete('archivos');
+          fd.set('accion', accion);
+          fetch(form.getAttribute('hx-post'), { method: 'POST', body: fd, headers: { 'HX-Request': 'true' } })
+            .then(function (r) {
+              if (!r.ok) throw new Error('Error ' + r.status);
+              return r.text();
+            })
+            .then(function (html) {
+              // éxito = la respuesta refresca el drawer (OOB); fallo = devuelve el composer con el aviso
+              var fallo = html.indexOf('drawer-overlay') >= 0;
+              if (errorSubida) aviso('No se pudo subir a Drive (' + errorSubida.message + '): el mail NO se envió, quedó guardado como borrador.', true);
+              else if (fallo) {
+                var m = new DOMParser().parseFromString(html, 'text/html').querySelector('.field-warn div');
+                aviso('El mail no se pudo enviar: ' + (m ? m.textContent.trim() : 'abrí la tarea y revisá el composer.'), true);
+              }
+              else aviso('Mail enviado.', false);
+            })
+            .catch(function (e) { aviso('No se pudo enviar el mail: ' + e.message, true); });
+        }
+
+        if (!window._mailBg) {
+          window._mailBg = true;
+          // "Enviar mail" con una subida en curso: cerrar la sheet y mandar al terminar
+          document.addEventListener('submit', function (ev) {
+            var form = ev.target;
+            if (!form || !form._subiendo) return;
+            var btn = ev.submitter;
+            if (btn && (btn.value === 'borrador' || btn.value === 'programar')) return;
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            form._enviarAlTerminar = true;
+            document.getElementById('sheet-2-root').innerHTML = '';
+            aviso('Subiendo los archivos a Drive: el mail se enviará apenas termine. No cierres esta pestaña.', false);
+          }, true);
+          window.addEventListener('beforeunload', function (ev) {
+            if (window._subidasEnCurso > 0) { ev.preventDefault(); ev.returnValue = ''; }
+          });
+        }
+      })();
+      </script>
+
+      <div class="drawer__footer">
+        <button type="submit" name="accion" value="enviar" class="btn btn--primary"
+                onclick="var f=this.form.programado_para; if (f && f.value && !confirm('Cargaste una fecha de envío. ¿Mandarlo ahora igual? (para que salga en esa fecha, tocá «Programar»)')) event.preventDefault();"
+                {% if not gmail_conectado %}disabled title="Conectá tu Gmail primero"{% endif %}>Enviar mail</button>
+        <button type="submit" name="accion" value="programar" class="btn"
+                {% if not gmail_conectado %}disabled title="Conectá tu Gmail primero"{% endif %}>Programar</button>
+        <button type="submit" name="accion" value="borrador" class="btn">Guardar borrador</button>
+        <button type="button" class="btn" onclick="cerrarSheet2(event)">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>

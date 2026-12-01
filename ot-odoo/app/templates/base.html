@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="es" data-tema="{{ tema | default('dark') }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Órdenes de trabajo{% endblock %}</title>
+  <script>
+    (function () {
+      var m = document.cookie.match(/(?:^|; )tema=([^;]+)/);
+      var tema = m ? m[1] : (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      document.documentElement.setAttribute('data-tema', tema);
+
+      var ms = document.cookie.match(/(?:^|; )sidebar=([^;]+)/);
+      // En celular el menú es una barra superior: el estado "contraído" de escritorio no aplica.
+      var celular = window.matchMedia && matchMedia('(max-width: 720px)').matches;
+      document.documentElement.setAttribute('data-sidebar', ms && !celular ? ms[1] : 'expanded');
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/tokens.css?v={{ static_version('css/tokens.css') }}">
+  <link rel="stylesheet" href="/static/css/app.css?v={{ static_version('css/app.css') }}">
+  <script src="/static/js/htmx.min.js"></script>
+</head>
+<body class="{{ 'densa' if densidad | default(true) else 'comoda' }}">
+<div class="app-shell">
+  <div class="app-body">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar__brand">
+        <div class="sidebar__mark">OT</div>
+        <span class="sidebar__brand-name">Órdenes de trabajo</span>
+        <button type="button" class="sidebar__menu" id="toggle-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">
+          <svg class="sidebar__menu-abrir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="7" y2="7"></line><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="17" y2="17"></line></svg>
+          <svg class="sidebar__menu-cerrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="18" y1="6" y2="18"></line><line x1="18" x2="6" y1="6" y2="18"></line></svg>
+          {% if n_altas_ot_pendientes or n_altas_estimado_pendientes %}<span class="sidebar__menu-alerta" aria-hidden="true"></span>{% endif %}
+        </button>
+      </div>
+
+      <div class="sidebar__group">
+        <div class="sidebar__group-label" id="sidebar-anunciante-label">Anunciante</div>
+        <select class="sidebar__select" aria-labelledby="sidebar-anunciante-label" onchange="location.href = '/clientes/' + this.value + '/activar'">
+          {% for c in clientes_sidebar %}
+          <option value="{{ c.id }}" title="{{ c.nombre }}" {{ 'selected' if c.id == cliente_activo_id else '' }}>{{ c.nombre }} ({{ c.n_tareas }}){{ ' · desactivado' if not c.activo }}{{ ' · ⚠ ' ~ venc_por_cliente[c.id] ~ ' vencida' ~ ('s' if venc_por_cliente[c.id] > 1) if venc_por_cliente.get(c.id) }}</option>
+          {% endfor %}
+        </select>
+        {% set _activo = clientes_sidebar | selectattr('id', 'equalto', cliente_activo_id) | list %}
+        <div class="sidebar__select-badge" title="{{ _activo[0].nombre if _activo else '' }}">{{ (_activo[0].nombre[:2] | upper) if _activo else '' }}</div>
+      </div>
+
+      <div class="sidebar__group">
+        <div class="sidebar__group-label">Secciones</div>
+        <div class="sidebar__list">
+          <a href="/vencimientos" class="sidebar__item {{ 'is-active' if seccion_activa == 'vencimientos' else '' }}" title="Vencimientos de todos los anunciantes">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path>
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path>
+            </svg>
+            <span class="sidebar__item-label">Vencimientos</span>
+            {% if venc_n_vencidas %}<span class="sidebar__alerta sidebar__alerta--danger" role="status" aria-label="{{ venc_n_vencidas }} tarea{{ 's' if venc_n_vencidas > 1 }} vencida{{ 's' if venc_n_vencidas > 1 }}" title="{{ venc_n_vencidas }} vencida{{ 's' if venc_n_vencidas > 1 }} en total (todos los anunciantes)">{{ venc_n_vencidas }}</span>{% endif %}
+            {% if venc_n_por_vencer %}<span class="sidebar__badge" title="Vencen en los próximos 3 días">+{{ venc_n_por_vencer }}</span>{% endif %}
+          </a>
+          <a href="/tareas" class="sidebar__item {{ 'is-active' if seccion_activa == 'tareas' else '' }}" title="Tareas">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m3 17 2 2 4-4"></path>
+              <path d="m3 7 2 2 4-4"></path>
+              <path d="M13 6h8"></path>
+              <path d="M13 12h8"></path>
+              <path d="M13 18h8"></path>
+            </svg>
+            <span class="sidebar__item-label">Tareas</span>
+            <span class="sidebar__badge" title="Tareas visibles con los filtros por defecto (sin anuladas ni cerradas)">{{ sidebar_n_tareas | default(0) }}</span>
+          </a>
+          <a href="/ordenes-trabajo" class="sidebar__item {{ 'is-active' if seccion_activa == 'ordenes_trabajo' else '' }}" title="OT internas">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="4" x2="20" y1="9" y2="9"></line>
+              <line x1="4" x2="20" y1="15" y2="15"></line>
+              <line x1="10" x2="8" y1="3" y2="21"></line>
+              <line x1="16" x2="14" y1="3" y2="21"></line>
+            </svg>
+            <span class="sidebar__item-label">OT internas</span>
+            {% if n_altas_ot_pendientes %}<span class="sidebar__alerta" role="status" aria-label="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys" title="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys">{{ n_altas_ot_pendientes }}</span>{% endif %}
+            <span class="sidebar__badge" title="OT internas sin contar las anuladas y cerradas">{{ sidebar_n_ots | default(0) }}</span>
+          </a>
+          <a href="/estimados" class="sidebar__item {{ 'is-active' if seccion_activa == 'estimados' else '' }}" title="Estimados">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 11l3 3L22 4"></path>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+            </svg>
+            <span class="sidebar__item-label">Estimados</span>
+            {% if n_altas_estimado_pendientes %}<span class="sidebar__alerta" role="status" aria-label="{{ n_altas_estimado_pendientes }} pedido{{ 's' if n_altas_estimado_pendientes > 1 }} de alta esperando Advertys" title="{{ n_altas_estimado_pendientes }} pedido{{ 's' if n_altas_estimado_pendientes > 1 }} de alta esperando Advertys">{{ n_altas_estimado_pendientes }}</span>{% endif %}
+          </a>
+          <a href="/facturacion" class="sidebar__item {{ 'is-active' if seccion_activa == 'facturacion' else '' }}" title="Facturación">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" x2="12" y1="2" y2="22"></line>
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+            </svg>
+            <span class="sidebar__item-label">Facturación</span>
+          </a>
+          {% if es_admin %}
+          <a href="/anunciantes" class="sidebar__item {{ 'is-active' if seccion_activa == 'anunciantes' else '' }}" title="Anunciantes (alta y baja)">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 21h18"></path>
+              <path d="M5 21V7l7-4 7 4v14"></path>
+              <path d="M9 21v-6h6v6"></path>
+            </svg>
+            <span class="sidebar__item-label">Anunciantes</span>
+          </a>
+          <a href="/usuarios" class="sidebar__item {{ 'is-active' if seccion_activa == 'usuarios' else '' }}" title="Usuarios (rol y acceso)">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span class="sidebar__item-label">Usuarios</span>
+          </a>
+          {% endif %}
+          <button type="button" class="sidebar__item is-disabled" disabled title="Anunciante · todavía no construido">
+            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"></path>
+              <path d="M18 17V9"></path>
+              <path d="M13 17V5"></path>
+              <path d="M8 17v-3"></path>
+            </svg>
+            <span class="sidebar__item-label">Anunciante</span>
+            <span class="sidebar__badge">pronto</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar__spacer"></div>
+
+      <div class="sidebar__footer">
+        <div class="sidebar__avatar">{{ (request.session.get('nombre', '?')[:2]) | upper }}</div>
+        <div class="sidebar__user">
+          <div class="sidebar__user-name">{{ request.session.get('nombre', '') }}</div>
+          <div class="sidebar__user-role"><a href="/auth/logout">Cerrar sesión</a></div>
+        </div>
+      </div>
+      <div class="sidebar__prefs">
+        <button type="button" class="theme-switch" id="toggle-tema" role="switch" aria-checked="false" aria-label="Cambiar tema claro/oscuro">
+          <span class="theme-switch__icon theme-switch__icon--sun">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </span>
+          <span class="theme-switch__icon theme-switch__icon--moon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+          </span>
+          <span class="theme-switch__thumb"></span>
+        </button>
+        <button type="button" class="sidebar__pref-btn" id="toggle-densidad">Densidad: —</button>
+      </div>
+
+      <button type="button" class="sidebar__collapse" id="toggle-sidebar" aria-label="Contraer barra lateral">
+        <svg class="sidebar__collapse-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="13 17 18 12 13 7"></polyline>
+          <polyline points="6 17 11 12 6 7"></polyline>
+        </svg>
+        <span class="sidebar__collapse-label">Contraer</span>
+      </button>
+    </aside>
+
+    <main class="main">
+      {% if cliente_solo_lectura %}
+      <div class="aviso-solo-lectura" role="status">
+        Este anunciante está <strong>desactivado</strong>: se puede consultar, pero no admite cambios.
+        {% if es_admin %}<a href="/anunciantes">Reactivarlo en Anunciantes</a>{% endif %}
+      </div>
+      {% endif %}
+      {# Tareas vencidas en OTROS anunciantes: se avisa desde cualquier pantalla #}
+      {% if venc_otros and seccion_activa != 'vencimientos' %}
+      <div class="aviso-vencidas" role="alert">
+        <strong>{{ venc_otros_total }} tarea{{ 's' if venc_otros_total > 1 }} vencida{{ 's' if venc_otros_total > 1 }}</strong> en
+        {% for c in venc_otros[:4] %}<a href="/clientes/{{ c.id }}/activar?next={{ '/tareas?vencidas=1' | urlencode }}">{{ c.nombre }} ({{ c.n }})</a>{{ ', ' if not loop.last }}{% endfor %}{% if venc_otros | length > 4 %} y {{ venc_otros | length - 4 }} más{% endif %}.
+        <a href="/vencimientos" class="aviso-vencidas__todas">Ver todas →</a>
+      </div>
+      {% endif %}
+      {# vuelta de "Conectar Gmail" (auth_routes._callback_gmail) #}
+      {% set gmail_aviso = request.query_params.get('gmail') %}
+      {% if gmail_aviso == 'otra_cuenta' %}
+      <div class="aviso-solo-lectura" role="status">No se conectó Gmail: elegiste otra cuenta. Tiene que ser {{ request.session.get('email', '') }}, la misma con la que entraste a la app.</div>
+      {% elif gmail_aviso == 'sin_permiso' %}
+      <div class="aviso-solo-lectura" role="status">No se conectó Gmail: hace falta tildar el permiso de enviar correo en la pantalla de Google.</div>
+      {% elif gmail_aviso == 'cancelado' %}
+      <div class="aviso-solo-lectura" role="status">No se conectó Gmail (se canceló en la pantalla de Google).</div>
+      {% endif %}
+      {% block content %}{% endblock %}
+      <div id="drawer-root"></div>
+      <div id="sheet-2-root"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+  // snapshot del form de la sheet principal en el momento en que se abre
+  // (htmx:afterSwap), para poder detectar en cerrarDrawer si hay datos
+  // cargados/editados que se perderían al cerrar sin guardar.
+  var drawerSnapshotInicial = null;
+
+  function serializarDrawerForm(form) {
+    return new URLSearchParams(new FormData(form)).toString();
+  }
+
+  document.body.addEventListener('htmx:afterSwap', function (ev) {
+    if (ev.target && ev.target.id === 'drawer-root') {
+      var form = ev.target.querySelector('form');
+      drawerSnapshotInicial = form ? serializarDrawerForm(form) : null;
+    }
+  });
+
+  // htmx ignora en silencio las respuestas 4xx/5xx: avisar con el motivo del
+  // servidor (ej. 409 "otra persona modificó esta tarea") en vez de no hacer nada.
+  document.body.addEventListener('htmx:responseError', function (ev) {
+    var xhr = ev.detail.xhr, msg = 'No se pudo completar la acción (' + xhr.status + ').';
+    try { msg = JSON.parse(xhr.responseText).detail || msg; } catch (e) {}
+    alert(typeof msg === 'string' ? msg : 'No se pudo completar la acción (' + xhr.status + ').');
+  });
+
+  // Si la persona arrastra para seleccionar texto dentro de la sheet y suelta
+  // el mouse afuera, el navegador dispara el click sobre el overlay (ancestro
+  // común). Solo cuenta como "click afuera" si el botón también se apretó ahí.
+  var mousedownEnOverlay = false;
+  document.addEventListener('mousedown', function (ev) {
+    mousedownEnOverlay = !!(ev.target.classList && ev.target.classList.contains('drawer-overlay'));
+  }, true);
+  function clickArrastradoDesdeAdentro(ev) {
+    return !!(ev && ev.target && ev.target.classList &&
+      ev.target.classList.contains('drawer-overlay') && !mousedownEnOverlay);
+  }
+
+  function cerrarDrawer(ev) {
+    if (clickArrastradoDesdeAdentro(ev)) return;
+    if (ev) ev.stopPropagation();
+    var form = document.querySelector('#drawer-root form');
+    if (form && drawerSnapshotInicial !== null && serializarDrawerForm(form) !== drawerSnapshotInicial) {
+      if (!confirm('Hay datos cargados sin guardar. Si salís ahora se van a perder. ¿Cerrar igual?')) return;
+    }
+    document.getElementById('drawer-root').innerHTML = '';
+  }
+
+  // sheet-2: capa apilada sobre el drawer principal (ej. "Gestionar
+  // responsables" abierto desde adentro de la sheet de tarea) — se cierra
+  // sola sin tocar #drawer-root, para volver a la sheet de abajo tal cual
+  // estaba.
+  function cerrarSheet2(ev) {
+    if (clickArrastradoDesdeAdentro(ev)) return;
+    if (ev) ev.stopPropagation();
+    document.getElementById('sheet-2-root').innerHTML = '';
+  }
+
+  // Auto-refresh: para quien deja la app abierta, cada 60 s se vuelve a
+  // pedir la tabla de Tareas (con los filtros que tenga puestos) y los bloques
+  // marcados con data-auto-refresh. Solo si la pestaña se ve y la persona no
+  // está haciendo nada (sin panel/sheet abierto, sin campo en foco, sin
+  // pedido en curso), para no pisar lo que esté editando.
+  (function () {
+    var CADA_MS = 60000, ultimo = Date.now();
+    function ocupado() {
+      if (document.visibilityState !== 'visible') return true;
+      if (document.getElementById('drawer-root').children.length) return true;
+      if (document.getElementById('sheet-2-root').children.length) return true;
+      if (document.querySelector('.htmx-request')) return true;
+      var a = document.activeElement;
+      if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+      if (document.querySelector('.combo__menu.is-abierto, details[open], .msel__menu:not([hidden])')) return true;
+      return false;
+    }
+    function refrescar() {
+      ultimo = Date.now();
+      if (ocupado()) return;
+      var form = document.getElementById('filtros-form');
+      if (form && document.getElementById('tabla-tareas')) {
+        htmx.ajax('GET', '/tareas/partial', { source: form, target: '#tabla-tareas', swap: 'outerHTML' });
+      }
+      var bloques = document.querySelectorAll('[data-auto-refresh]');
+      if (!bloques.length) return;
+      fetch(location.href, { headers: { 'Accept': 'text/html' }, credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.text() : null; })
+        .then(function (html) {
+          if (!html || ocupado()) return;
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          bloques.forEach(function (viejo) {
+            var nuevo = doc.getElementById(viejo.id);
+            if (nuevo) { viejo.replaceWith(nuevo); htmx.process(nuevo); }
+          });
+        })
+        .catch(function () {});
+    }
+    setInterval(refrescar, CADA_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && Date.now() - ultimo > CADA_MS) refrescar();
+    });
+  })();
+
+  // Escape cierra la capa de arriba (sheet apilada, si no el panel), salvo
+  // que esté abierto un menú o un "?": esos tienen su propio Escape.
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    if (document.querySelector('.combo__menu.is-abierto, .info-tip.is-open')) return;
+    if (document.getElementById('sheet-2-root').children.length) cerrarSheet2(ev);
+    else if (document.getElementById('drawer-root').children.length) cerrarDrawer(ev);
+  });
+
+  // gestor de responsables: el icono de lápiz revela/oculta el campo de
+  // mail de esa fila nada más (sin ida y vuelta al servidor) — el mail
+  // recién se guarda al tipear y salir del campo.
+  function toggleMailResponsable(btn) {
+    var row = btn.closest('.resp-row');
+    row.classList.toggle('is-editando-mail');
+    if (row.classList.contains('is-editando-mail')) {
+      row.querySelector('.resp-row__mail input').focus();
+    }
+  }
+
+  // combo: buscador con sugerencias propio (reemplaza <input list> nativo,
+  // cuyo menu desplegable es UI del navegador/SO y no se puede alinear ni
+  // stylear para que quede debajo del recuadro como los <select>).
+  (function () {
+    function opcionesCatalogo() {
+      var dl = document.getElementById('ot-catalogo');
+      // label = título de la OT (puede faltar en OT viejas); se busca por los dos.
+      return dl ? Array.prototype.map.call(dl.options, function (o) {
+        return { valor: o.value, titulo: o.getAttribute('label') || '', dps: o.getAttribute('data-dps') || '' };
+      }) : [];
+    }
+
+    function cerrarMenus(excepto) {
+      document.querySelectorAll('.combo__menu.is-abierto').forEach(function (menu) {
+        if (menu !== excepto) menu.classList.remove('is-abierto');
+      });
+    }
+
+    function pintarMenu(input, mostrarTodo) {
+      var menu = input.closest('.combo').querySelector('.combo__menu');
+      var q = mostrarTodo ? '' : input.value.trim().toLowerCase();
+      var opciones = opcionesCatalogo().filter(function (o) {
+        return !q || (o.valor + ' ' + o.titulo).toLowerCase().indexOf(q) !== -1;
+      }).slice(0, 50);
+      if (!opciones.length) {
+        menu.classList.remove('is-abierto');
+        menu.innerHTML = '';
+        return;
+      }
+      menu.innerHTML = '';
+      opciones.forEach(function (o) {
+        var item = document.createElement('div');
+        item.className = 'combo__item';
+        item.setAttribute('role', 'option');
+        item.setAttribute('data-valor', o.valor);
+        item.textContent = o.titulo ? o.valor + ' · ' + o.titulo : o.valor;
+        menu.appendChild(item);
+      });
+      menu.classList.add('is-abierto');
+    }
+
+    // el menu solo se abre por accion explicita (tipear o tocar el boton
+    // toggle) — nunca solo por hacer foco en el input, porque despues
+    // quedaba dificil de cerrar dentro de la sheet de nueva OT.
+    document.addEventListener('input', function (ev) {
+      if (ev.target.matches && ev.target.matches('.combo__input')) {
+        pintarMenu(ev.target);
+        sincronizarTituloOt(ev.target);
+      }
+    });
+
+    // El título solo se pide para una OT nueva de "+ Nueva": si se cambia el
+    // número por una OT existente del anunciante, se oculta y no viaja ni
+    // bloquea. Cualquier otro número entero también es una OT nueva — así se
+    // recuperan números anteriores que se venían usando fuera de la app
+    // (2026-10-27), y en la primera OT se elige el de partida.
+    function sincronizarTituloOt(input) {
+      var campo = input.closest('.field-ot');
+      if (!campo) return;
+      // "0413" es la 413 (el servidor normaliza igual).
+      var valor = input.value.trim();
+      if (/^[0-9]+$/.test(valor)) valor = String(parseInt(valor, 10));
+      avisarNumeroRepetido(campo, valor);
+      mostrarOtSistema(campo, valor);
+      var titulo = campo.querySelector('.field-ot__titulo-input');
+      if (!titulo) return;
+      var propias = opcionesCatalogo().map(function (o) { return o.valor; });
+      var esNueva = valor === titulo.getAttribute('data-ot-generada') ||
+        (/^[0-9]+$/.test(valor) && valor !== '0' && propias.indexOf(valor) === -1);
+      titulo.hidden = !esNueva;
+      titulo.disabled = !esNueva;
+      campo.querySelectorAll('.field-ot__titulo-hint').forEach(function (h) { h.hidden = !esNueva; });
+      // Número nuevo distinto del sugerido: se avisa que es una OT recuperada
+      // (o, si es mayor, que la numeración va a seguir desde ahí).
+      var recuperada = campo.querySelector('.field-ot__recuperada');
+      if (recuperada) {
+        var generada = parseInt(titulo.getAttribute('data-ot-generada'), 10);
+        var distinto = esNueva && valor !== String(generada);
+        recuperada.hidden = !distinto;
+        if (distinto) {
+          campo.querySelectorAll('.field-ot__titulo-hint').forEach(function (h) { h.hidden = true; });
+          recuperada.textContent = parseInt(valor, 10) < generada
+            ? '↺ OT anterior recuperada: se crea la ' + valor + '. La numeración sigue en ' + generada + '.'
+            : 'Número mayor al sugerido: la numeración va a seguir desde ' + (parseInt(valor, 10) + 1) + '.';
+        }
+      }
+    }
+
+    // La tarea hereda la OT de sistema de la OT interna elegida.
+    function mostrarOtSistema(campo, numero) {
+      var hint = campo.querySelector('.field-ot__dps-hint');
+      if (!hint) return;
+      var ot = opcionesCatalogo().filter(function (o) { return o.valor === numero; })[0];
+      hint.hidden = !(ot && ot.dps);
+      if (ot && ot.dps) hint.textContent = 'OT sistema ' + ot.dps;
+    }
+
+    // Cada anunciante numera por su cuenta: si el número no es una OT de este
+    // anunciante pero existe en otro, se avisa (no se bloquea).
+    function avisarNumeroRepetido(campo, numero) {
+      var aviso = campo.querySelector('.field-ot__aviso');
+      var datos = document.getElementById('ot-numeros-otros');
+      if (!aviso || !datos) return;
+      var propias = opcionesCatalogo().map(function (o) { return o.valor; });
+      var otros = JSON.parse(datos.textContent || '{}')[numero];
+      var repetido = numero && otros && propias.indexOf(numero) === -1;
+      aviso.hidden = !repetido;
+      if (repetido) {
+        aviso.querySelector('.field-ot__aviso-texto').textContent =
+          'La OT ' + numero + ' ya existe en ' + otros.join(', ') + '. Esta va a ser otra OT, de este anunciante.';
+      }
+    }
+
+    // combo--select: variante de opciones fijas (reemplaza los <select>
+    // nativos de la sheet de tarea) — mismo menu propio, pero el "input" es
+    // un boton de solo lectura y las opciones ya vienen renderizadas por
+    // Jinja en vez de filtrarse desde un datalist.
+    function elegirOpcion(wrap, item) {
+      var display = wrap.querySelector('.combo__display');
+      var hidden = wrap.querySelector('.combo__hidden');
+      var valor = item.getAttribute('data-valor') || '';
+      display.textContent = item.textContent;
+      hidden.value = valor;
+      // combo--chip (chip-fac/chip-estado): a diferencia de OT interna o
+      // Tipo de tarea, acá no hay botón "Guardar" separado — el cambio se
+      // manda solo, como hacía el <select> nativo con hx-trigger="change".
+      // Pintamos el color nuevo ya mismo (antes de que vuelva la respuesta)
+      // para que no quede el color viejo durante el ida-y-vuelta a htmx.
+      if (wrap.classList.contains('combo--chip')) {
+        // chip-estado usa "" como valor posteado de su opcion en blanco "—",
+        // pero el color de esa opcion se pinta con data-valor="SIN_ESTADO"
+        // (ver chip-estado[data-valor="SIN_ESTADO"] en app.css) — el fallback
+        // es un no-op para chip-fac, que no tiene opcion en blanco.
+        display.setAttribute('data-valor', valor || 'SIN_ESTADO');
+        htmx.trigger(hidden, 'change');
+      }
+    }
+
+    document.addEventListener('click', function (ev) {
+      var toggle = ev.target.closest && (ev.target.closest('.combo__toggle') || ev.target.closest('.combo__display'));
+      if (toggle) {
+        var wrap = toggle.closest('.combo');
+        var menu = wrap.querySelector('.combo__menu');
+        var input = wrap.querySelector('.combo__input');
+        if (menu.classList.contains('is-abierto')) {
+          menu.classList.remove('is-abierto');
+        } else {
+          cerrarMenus(menu);
+          if (input) {
+            pintarMenu(input, true);
+            input.focus();
+          } else {
+            menu.classList.add('is-abierto');
+          }
+        }
+        return;
+      }
+      var item = ev.target.closest && ev.target.closest('.combo__item');
+      if (item) {
+        var itemMenu = item.closest('.combo__menu');
+        var wrap = itemMenu.closest('.combo');
+        var itemInput = wrap.querySelector('.combo__input');
+        if (itemInput) {
+          itemInput.value = item.getAttribute('data-valor') || item.textContent;
+          sincronizarTituloOt(itemInput);
+          itemMenu.classList.remove('is-abierto');
+          itemInput.focus();
+        } else {
+          elegirOpcion(wrap, item);
+          itemMenu.classList.remove('is-abierto');
+          wrap.querySelector('.combo__display').focus();
+        }
+        return;
+      }
+      if (!ev.target.closest || !ev.target.closest('.combo')) cerrarMenus();
+    }, true); // captura: la sheet de tarea corta la propagacion del click
+    // en bubbling (onclick="event.stopPropagation()" en .drawer, para que
+    // clickear adentro no dispare el cierre por click-afuera del overlay)
+
+    document.addEventListener('keydown', function (ev) {
+      var esInput = ev.target.matches && ev.target.matches('.combo__input');
+      var esDisplay = ev.target.matches && ev.target.matches('.combo__display');
+      if (!esInput && !esDisplay) return;
+      var wrap = ev.target.closest('.combo');
+      var menu = wrap.querySelector('.combo__menu');
+      if (!menu.classList.contains('is-abierto')) return;
+      var items = menu.querySelectorAll('.combo__item');
+      var activo = menu.querySelector('.combo__item.is-activo');
+      var idx = activo ? Array.prototype.indexOf.call(items, activo) : -1;
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        idx = Math.min(idx + 1, items.length - 1);
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        idx = Math.max(idx - 1, 0);
+      } else if (ev.key === 'Enter') {
+        if (activo) {
+          ev.preventDefault();
+          if (esInput) {
+            ev.target.value = activo.textContent;
+          } else {
+            elegirOpcion(wrap, activo);
+          }
+          menu.classList.remove('is-abierto');
+        }
+        return;
+      } else if (ev.key === 'Escape') {
+        menu.classList.remove('is-abierto');
+        return;
+      } else {
+        return;
+      }
+      if (activo) activo.classList.remove('is-activo');
+      if (items[idx]) items[idx].classList.add('is-activo');
+    });
+
+    // combo--multi: variante con checkboxes (responsables) — a diferencia de
+    // combo--select (una opción fija), acá se tildan varias a la vez, así que
+    // el resumen del botón y el hidden que viaja al guardar se recalculan en
+    // el cliente en cada click de checkbox, sin ida y vuelta al servidor.
+    function pintarResumenMulti(wrap) {
+      var boton = wrap.querySelector('.combo__display');
+      var hidden = wrap.querySelector('.combo__hidden');
+      var marcados = Array.prototype.filter.call(
+        wrap.querySelectorAll('.combo__check-row input[type="checkbox"]'),
+        function (cb) { return cb.checked; }
+      );
+      hidden.value = marcados.map(function (cb) { return cb.value; }).join(',');
+      boton.textContent = marcados.length
+        ? marcados.map(function (cb) {
+            return cb.closest('.combo__check-row').querySelector('.combo__check-row__nombre').textContent;
+          }).join(' / ')
+        : (boton.dataset.vacio || 'Sin selección');
+    }
+
+    document.addEventListener('change', function (ev) {
+      if (ev.target.matches && ev.target.matches('.combo--multi .combo__check-row input[type="checkbox"]')) {
+        pintarResumenMulti(ev.target.closest('.combo--multi'));
+      }
+    });
+
+    document.addEventListener('input', function (ev) {
+      if (!(ev.target.matches && ev.target.matches('.combo__filtro'))) return;
+      var q = ev.target.value.trim().toLowerCase();
+      ev.target.closest('.combo--multi').querySelectorAll('.combo__check-row').forEach(function (row) {
+        row.style.display = !q || row.textContent.toLowerCase().indexOf(q) !== -1 ? '' : 'none';
+      });
+    });
+  })();
+
+  // msel: dropdown de filtro con selección múltiple (macro _msel.html). El
+  // menú queda abierto mientras se tildan opciones; cada tilde dispara el
+  // `change` normal del checkbox (el form de Tareas lo recoge por htmx, el
+  // listado de OT internas lo lee desde su propio JS).
+  (function () {
+    function resumir(wrap) {
+      var marcadas = wrap.querySelectorAll('input[type="checkbox"]:checked');
+      var txt = wrap.querySelector('.msel__txt');
+      txt.textContent = !marcadas.length ? wrap.dataset.todos
+        : marcadas.length === 1 ? marcadas[0].dataset.etiqueta
+        : marcadas.length + ' ' + wrap.dataset.plural;
+      wrap.classList.toggle('is-activo', marcadas.length > 0);
+    }
+    function abrir(wrap, v) {
+      wrap.querySelector('.msel__menu').hidden = !v;
+      wrap.querySelector('.msel__btn').setAttribute('aria-expanded', v ? 'true' : 'false');
+    }
+    function cerrarTodos(excepto) {
+      document.querySelectorAll('.msel').forEach(function (w) {
+        if (w !== excepto && !w.querySelector('.msel__menu').hidden) abrir(w, false);
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest ? ev.target : ev.target.parentElement;
+      var btn = t.closest('.msel__btn');
+      if (btn) {
+        var wrap = btn.closest('.msel');
+        var abierto = !wrap.querySelector('.msel__menu').hidden;
+        cerrarTodos(wrap);
+        abrir(wrap, !abierto);
+        return;
+      }
+      var limpiar = t.closest('.msel__limpiar');
+      if (limpiar) {
+        var w = limpiar.closest('.msel');
+        var cbs = w.querySelectorAll('input[type="checkbox"]:checked');
+        if (!cbs.length) return;
+        cbs.forEach(function (c) { c.checked = false; });
+        resumir(w);
+        cbs[0].dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      if (!t.closest('.msel')) cerrarTodos();
+    });
+    document.addEventListener('change', function (ev) {
+      var w = ev.target.closest && ev.target.closest('.msel');
+      if (w) resumir(w);
+    });
+    // Escape cierra primero el menú abierto (y no el panel de filtros de abajo).
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape') return;
+      var abierto = document.querySelector('.msel__menu:not([hidden])');
+      if (!abierto) return;
+      var wrap = abierto.closest('.msel');
+      abrir(wrap, false);
+      wrap.querySelector('.msel__btn').focus();
+      ev.stopImmediatePropagation();
+    });
+    // Para quien limpia los checkboxes por código (ej. "Limpiar filtros").
+    window.mselResumir = function () { document.querySelectorAll('.msel').forEach(resumir); };
+  })();
+
+  // info-tip: botón "?" que revela un texto explicativo al lado (evita
+  // dejar párrafos largos siempre visibles en pantallas chicas) — mismo
+  // patrón de abrir/cerrar por click y Escape que los .combo de arriba.
+  (function () {
+    function cerrarTips(excepto) {
+      document.querySelectorAll('.info-tip.is-open').forEach(function (t) {
+        if (t === excepto) return;
+        t.classList.remove('is-open');
+        t.querySelector('.info-tip__btn').setAttribute('aria-expanded', 'false');
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target.closest && ev.target.closest('.info-tip__btn');
+      if (btn) {
+        var tip = btn.closest('.info-tip');
+        var abierto = tip.classList.contains('is-open');
+        cerrarTips();
+        if (!abierto) {
+          tip.classList.add('is-open');
+          btn.setAttribute('aria-expanded', 'true');
+          var panel = tip.querySelector('.info-tip__panel');
+          panel.style.left = '';
+          panel.style.right = '';
+          // límites: el drawer/sheet que lo contiene (recorta lo que se sale), o la ventana
+          var caja = tip.closest('.drawer');
+          var lim = caja ? caja.getBoundingClientRect() : { left: 0, right: window.innerWidth };
+          var rect = panel.getBoundingClientRect();
+          if (rect.right > lim.right - 8) {
+            panel.style.right = '0';
+            panel.style.left = 'auto';
+            rect = panel.getBoundingClientRect();
+          }
+          if (rect.left < lim.left + 8) {
+            panel.style.left = (lim.left + 8 - tip.getBoundingClientRect().left) + 'px';
+            panel.style.right = 'auto';
+          }
+        }
+        return;
+      }
+      if (!ev.target.closest || !ev.target.closest('.info-tip')) cerrarTips();
+    }, true);  // captura: el drawer corta la propagación de clicks
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') cerrarTips();
+    });
+  })();
+
+  // composer de mail: tildar "misma cadena" fija el asunto de la cadena
+  // (Gmail solo agrupa si coincide); destildar devuelve el asunto libre.
+  document.addEventListener('change', function (ev) {
+    if (!(ev.target.matches && ev.target.matches('#chk-misma-cadena'))) return;
+    var asunto = document.getElementById('mail-asunto');
+    if (!asunto) return;
+    asunto.value = ev.target.checked ? ev.target.dataset.asuntoCadena : ev.target.dataset.asuntoLibre;
+    asunto.readOnly = ev.target.checked;
+  });
+
+  // check-toggle: checkbox visible (ej. "Presupuestado") que sincroniza un
+  // hidden de al lado con "si"/"no" — mismo patrón que los combo, pero acá
+  // no hace falta menú propio, un checkbox nativo alcanza.
+  document.addEventListener('change', function (ev) {
+    if (!(ev.target.matches && ev.target.matches('.check-toggle__input'))) return;
+    var wrap = ev.target.closest('.check-toggle');
+    var hidden = wrap.querySelector('input[type="hidden"]');
+    var texto = wrap.querySelector('.check-toggle__text');
+    hidden.value = ev.target.checked ? 'si' : 'no';
+    if (texto) texto.textContent = ev.target.checked ? 'Si' : 'No';
+  });
+
+  // valida antes de dejar que htmx mande la sheet de tarea: los campos
+  // obligatorios respaldados por un hidden (combo--multi de responsables,
+  // hoy; cualquier combo futuro marcado data-required) no participan de la
+  // validación nativa del navegador porque type="hidden" queda "barred
+  // from constraint validation" por spec — hay que resolverlo a mano acá,
+  // en fase de captura para llegar antes que el listener de submit de
+  // htmx y frenar el request si falta algo.
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    form.querySelectorAll('.combo.is-invalid').forEach(function (w) {
+      w.classList.remove('is-invalid');
+    });
+    var faltante = null;
+    form.querySelectorAll('.combo__hidden[data-required]').forEach(function (hidden) {
+      if (!faltante && !hidden.value) faltante = hidden;
+    });
+    if (faltante) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      var wrap = faltante.closest('.combo');
+      wrap.classList.add('is-invalid');
+      var display = wrap.querySelector('.combo__display');
+      if (display) display.focus();
+    }
+  }, true);
+
+  (function () {
+    var html = document.documentElement;
+    var body = document.body;
+    var btnTema = document.getElementById('toggle-tema');
+    var btnDensidad = document.getElementById('toggle-densidad');
+    var btnSidebar = document.getElementById('toggle-sidebar');
+
+    function pintarTema() {
+      btnTema.setAttribute('aria-checked', html.getAttribute('data-tema') === 'dark' ? 'true' : 'false');
+    }
+    function pintarDensidad() {
+      btnDensidad.textContent = 'Densidad: ' + (body.classList.contains('densa') ? 'compacta' : 'cómoda');
+    }
+    function pintarSidebar() {
+      var colapsado = html.getAttribute('data-sidebar') === 'collapsed';
+      btnSidebar.querySelector('.sidebar__collapse-label').textContent = colapsado ? 'Expandir' : 'Contraer';
+      btnSidebar.setAttribute('aria-label', colapsado ? 'Expandir barra lateral' : 'Contraer barra lateral');
+    }
+    pintarTema();
+    pintarDensidad();
+    pintarSidebar();
+
+    btnTema.addEventListener('click', function () {
+      var next = html.getAttribute('data-tema') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-tema', next);
+      document.cookie = 'tema=' + next + '; path=/; max-age=31536000';
+      pintarTema();
+    });
+
+    btnDensidad.addEventListener('click', function () {
+      var densa = body.classList.contains('densa');
+      body.classList.toggle('densa', !densa);
+      body.classList.toggle('comoda', densa);
+      document.cookie = 'densidad=' + (densa ? '0' : '1') + '; path=/; max-age=31536000';
+      pintarDensidad();
+    });
+
+    // Menú móvil (barra superior): abre/cierra el panel de navegación.
+    var sidebar = document.getElementById('sidebar');
+    var btnMenu = document.getElementById('toggle-menu');
+    function menuMovil(abrir) {
+      sidebar.classList.toggle('is-open', abrir);
+      btnMenu.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+      btnMenu.setAttribute('aria-label', abrir ? 'Cerrar menú' : 'Abrir menú');
+    }
+    btnMenu.addEventListener('click', function () { menuMovil(!sidebar.classList.contains('is-open')); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') menuMovil(false); });
+
+    btnSidebar.addEventListener('click', function () {
+      var next = html.getAttribute('data-sidebar') === 'collapsed' ? 'expanded' : 'collapsed';
+      html.setAttribute('data-sidebar', next);
+      document.cookie = 'sidebar=' + next + '; path=/; max-age=31536000';
+      pintarSidebar();
+    });
+  })();
+
+  // Fecha dd/mm/aaaa (tareas/_campo_fecha.html): barras automáticas al tipear,
+  // un calendario nativo oculto que se abre con el botón y vuelca la fecha
+  // elegida en el campo de texto, y (data-aviso-mes) aviso si la fecha es de
+  // un mes anterior al actual.
+  (function () {
+    var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
+      'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    function dos(n) { return ('0' + n).slice(-2); }
+    function avisarMesAnterior(t) {
+      var campo = t.closest('.field-fecha');
+      if (!campo.hasAttribute('data-aviso-mes')) return;
+      var aviso = campo.parentNode.querySelector('.field-fecha__aviso');
+      if (!aviso) return;
+      var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t.value.trim());
+      var hoy = new Date();
+      var anterior = m && (+m[3] * 12 + +m[2]) < (hoy.getFullYear() * 12 + hoy.getMonth() + 1);
+      aviso.hidden = !anterior;
+      if (anterior) {
+        aviso.querySelector('.field-fecha__aviso-texto').textContent =
+          'La fecha es de ' + MESES[+m[2] - 1] + ' de ' + m[3] + ', anterior al mes actual. Revisá que esté bien.';
+      }
+    }
+    document.addEventListener('input', function (ev) {
+      var t = ev.target;
+      if (!t.closest || !t.closest('.field-fecha') || t.type !== 'text') return;
+      if (ev.inputType && ev.inputType.indexOf('delete') === 0) { avisarMesAnterior(t); return; }
+      var v = t.value.replace(/[^0-9\/]/g, '');
+      if (v.indexOf('/') === -1) {
+        // solo dígitos (tipeados o pegados, ej. 15102026): se arma dd/mm/aaaa
+        var d = v.slice(0, 8);
+        v = d.slice(0, 2) + (d.length >= 2 ? '/' : '') + d.slice(2, 4) + (d.length >= 4 ? '/' : '') + d.slice(4);
+      } else if (/^\d{1,2}\/\d{2}$/.test(v)) {
+        v += '/';
+      }
+      t.value = v;
+      avisarMesAnterior(t);
+    });
+    // Celda Links con varios vínculos (<details>): el menú es position:fixed
+    // para no quedar recortado por el scroll de la tabla; se ubica al abrir y
+    // se cierra al hacer clic afuera, scrollear o abrir otro.
+    function cerrarMenusLinks(salvo) {
+      document.querySelectorAll('details.cell-drive--varios[open]').forEach(function (d) {
+        if (d !== salvo) d.open = false;
+      });
+    }
+    document.addEventListener('toggle', function (ev) {
+      var d = ev.target;
+      if (!d.classList || !d.classList.contains('cell-drive--varios') || !d.open) return;
+      cerrarMenusLinks(d);
+      var r = d.querySelector('summary').getBoundingClientRect();
+      var menu = d.querySelector('.cell-drive__menu');
+      var ancho = menu.offsetWidth;
+      menu.style.left = Math.max(8, Math.min(r.right - ancho, window.innerWidth - ancho - 8)) + 'px';
+      var abajo = r.bottom + 4;
+      menu.style.top = (abajo + menu.offsetHeight > window.innerHeight - 8 ? r.top - menu.offsetHeight - 4 : abajo) + 'px';
+    }, true);
+    document.addEventListener('click', function (ev) {
+      if (!ev.target.closest || !ev.target.closest('details.cell-drive--varios')) cerrarMenusLinks(null);
+    }, true);
+    document.addEventListener('scroll', function () { cerrarMenusLinks(null); }, true);
+    // Links de la tarea: "+ Agregar vínculo" suma un input; "×" lo quita
+    // (si es el único, solo lo vacía).
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest && ev.target.closest('.links-campo__agregar, .links-campo__quitar');
+      if (!t) return;
+      var campo = t.closest('.links-campo');
+      var filas = campo.querySelectorAll('.links-campo__fila');
+      if (t.classList.contains('links-campo__agregar')) {
+        var nueva = filas[filas.length - 1].cloneNode(true);
+        nueva.querySelector('input').value = '';
+        campo.insertBefore(nueva, t);
+        nueva.querySelector('input').focus();
+      } else if (filas.length > 1) {
+        t.closest('.links-campo__fila').remove();
+      } else {
+        filas[0].querySelector('input').value = '';
+      }
+    }, true);  // captura: el drawer corta la propagación de clicks
+    document.addEventListener('click', function (ev) {
+      var btn = ev.target.closest && ev.target.closest('.field-fecha__btn');
+      if (!btn) return;
+      var campo = btn.closest('.field-fecha');
+      var nativo = campo.querySelector('.field-fecha__nativo');
+      var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(campo.querySelector('input[type="text"]').value.trim());
+      nativo.value = m ? m[3] + '-' + dos(m[2]) + '-' + dos(m[1]) : '';
+      try { nativo.showPicker(); } catch (e) { nativo.focus(); nativo.click(); }
+    }, true);  // captura: el drawer corta la propagación de clicks
+    document.addEventListener('change', function (ev) {
+      var nativo = ev.target;
+      if (!nativo.classList || !nativo.classList.contains('field-fecha__nativo') || !nativo.value) return;
+      var p = nativo.value.split('-');
+      var texto = nativo.closest('.field-fecha').querySelector('input[type="text"]');
+      texto.value = p[2] + '/' + p[1] + '/' + p[0];
+      texto.dispatchEvent(new Event('input', { bubbles: true }));
+      texto.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  })();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

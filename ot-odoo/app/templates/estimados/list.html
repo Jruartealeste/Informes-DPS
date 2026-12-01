@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block titulo %}Estimados · Órdenes de trabajo{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header__row">
+    <div>
+      <div class="page-header__kicker">ALUAR · {{ estimados | length }} Estimados</div>
+      <h1 class="page-header__title">Estimados</h1>
+    </div>
+    <div class="page-header__spacer"></div>
+    <div class="page-header__actions">
+      {% if ots_sistema %}
+      <form method="get" action="/estimados/nuevo" class="form-nuevo-por-ot">
+        <select name="ot_advertys" class="select-app" required aria-label="OT de sistema para el nuevo Estimado">
+          <option value="" disabled selected>OT de sistema…</option>
+          {% for o in ots_sistema %}
+          <option value="{{ o.numero }}">{{ o.numero }} · OT int. {{ o.internas | join(', ') }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn--small btn--primary">Nuevo Estimado</button>
+      </form>
+      {% endif %}
+      <a href="/estimados/solicitudes" class="filters__revision {{ 'is-active' if n_solicitudes_pendientes }}">
+        Solicitudes de alta{% if n_solicitudes_pendientes %} <strong>{{ n_solicitudes_pendientes }}</strong>{% endif %}
+      </a>
+    </div>
+  </div>
+</div>
+
+<p class="form-nota form-nota--pageintro">
+  Resúmenes locales de tareas para cargar un Estimado de Costo en Advertys.
+  <span class="info-tip">
+    <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
+    <span class="info-tip__panel" role="note">
+      Se arman elegiendo una OT de sistema (arriba) o desde el detalle de una OT interna que ya la tenga
+      asignada; entran las tareas de todas las OT internas que la comparten. Los items y montos siguen
+      cargándose a mano en Advertys.
+    </span>
+  </span>
+</p>
+
+<div class="table-scroll">
+  <div class="table-card table-card--estimados-list" data-ordenable>
+    <div class="table-head table-head--estimados-list">
+      <div class="th-orden" role="button" tabindex="0" data-orden="titulo" data-tipo="t" aria-sort="none" title="Ordenar por Título">Título<span class="th-orden__flecha"></span></div><div class="th-orden" role="button" tabindex="0" data-orden="ot" data-tipo="n" aria-sort="none" title="Ordenar por OT sistema">OT sistema<span class="th-orden__flecha"></span></div><div class="th-orden" role="button" tabindex="0" data-orden="estado" data-tipo="t" aria-sort="none" title="Ordenar por Estado">Estado<span class="th-orden__flecha"></span></div><div class="th-orden" role="button" tabindex="0" data-orden="tareas" data-tipo="n" aria-sort="none" title="Ordenar por Tareas">Tareas<span class="th-orden__flecha"></span></div><div class="th-orden" role="button" tabindex="0" data-orden="creado" data-tipo="n" aria-sort="none" title="Ordenar por Creado">Creado<span class="th-orden__flecha"></span></div><div title="Google Sheet del presupuesto">Presup.</div>
+    </div>
+    {% for e in estimados %}
+    <div class="row-estimado" data-fila data-o-titulo="{{ e.titulo }}" data-o-ot="{{ e.numero_ot_advertys }}" data-o-estado="{{ e.estado }}" data-o-tareas="{{ e.tareas | length }}" data-o-creado="{{ e.id }}" onclick="location.href='/estimados/{{ e.id }}'">
+      <div class="cell-detalle"><a href="/estimados/{{ e.id }}" class="row-estimado__titulo">{{ e.titulo }}</a></div>
+      <div class="cell-mono">{{ e.numero_ot_advertys }}</div>
+      <div>
+        <span class="badge {{ 'badge--estimado-generado' if e.estado == 'GENERADO' else 'badge--estimado-borrador' }}">
+          {{ 'GENERADO' if e.estado == 'GENERADO' else 'BORRADOR' }}
+        </span>
+      </div>
+      <div class="cell-mono">{{ e.tareas | length }}</div>
+      <div class="cell-muted">{{ e.creado_en }}</div>
+      {% set href = e.sheet_url | href_externo if e.sheet_url else none %}
+      {% if href %}
+      <a class="cell-drive is-linked" href="{{ href }}" target="_blank" rel="noopener noreferrer"
+         title="Abrir el presupuesto (Google Sheet)" aria-label="Abrir el presupuesto" onclick="event.stopPropagation()">↗</a>
+      {% else %}
+      <div class="cell-drive" title="Sin sheet de presupuesto">↗</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% if not estimados %}
+  <p class="empty-state">
+    Todavía no se armó ningún Estimado. Entrá a una OT interna con OT de sistema asignada y usá
+    "Armar Estimado" desde ahí.
+  </p>
+  {% endif %}
+</div>
+
+<script src="/static/js/ordenar-tabla.js"></script>
+
+{% endblock %}

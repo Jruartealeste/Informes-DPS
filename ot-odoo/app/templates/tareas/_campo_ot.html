@@ -1,0 +1,53 @@
+{% if ot_bloqueada %}
+<div class="field-ot">
+  <div class="field-ot__box">
+    <span class="field-ot__n">OT {{ ot_numero }}</span>
+    {% if ot_titulo %}<span class="field-ot__titulo">{{ ot_titulo }}</span>{% endif %}
+    <span class="field-ot__cliente">{{ ot_cliente }}</span>
+    {% if ot_dps %}<span class="field-ot__dps">OT sistema {{ ot_dps }}</span>{% endif %}
+  </div>
+</div>
+{% else %}
+<div class="field-ot">
+  <div class="combo">
+    <input type="text" name="ot_numero" class="field-ot__box combo__input" style="font-family:var(--mono)"
+           autocomplete="off" required value="{{ ot_numero }}" placeholder="Buscar OT interna existente">
+    {% if ot_generada %}<input type="hidden" name="ot_generada" value="{{ ot_generada }}">{% endif %}
+    <button type="button" class="combo__toggle" aria-label="Mostrar OT internas">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </button>
+    <div class="combo__menu"></div>
+  </div>
+  <button type="button" class="btn btn--small" title="Generar número de OT interna nuevo"
+          hx-get="/api/ordenes-trabajo/nuevo-numero" hx-target="closest .field-ot" hx-swap="outerHTML">
+    + Nueva
+  </button>
+  {# La tarea hereda la OT de sistema de su OT interna: se muestra al elegirla
+     (base.html la actualiza al tipear; de entrada, si viene precargada). #}
+  {% set ns_dps = namespace(v='') %}
+  {% for n, _t, d in todos_ot_numeros | default([]) %}{% if n == ot_numero and d %}{% set ns_dps.v = d %}{% endif %}{% endfor %}
+  <div class="field-hint field-ot__dps-hint"{% if not ns_dps.v %} hidden{% endif %}>OT sistema {{ ns_dps.v }}</div>
+  {# Aviso (no bloquea): el número ya existe en otro anunciante. Cada uno numera
+     por su cuenta, así que es otra OT. base.html lo actualiza al tipear. #}
+  <div class="field-warn field-ot__aviso"{% if not ot_repetido_en %} hidden{% endif %}>
+    <span>⚠</span>
+    <div class="field-ot__aviso-texto">{% if ot_repetido_en %}La OT {{ ot_numero }} ya existe en {{ ot_repetido_en | join(', ') }}. Esta va a ser otra OT, de este anunciante.{% endif %}</div>
+  </div>
+  {% if ot_generada %}
+  {# OT nueva: el título es obligatorio (TITULO_OT_MAX en models.py). Si se
+     cambia el número por uno existente, base.html lo oculta y lo desactiva. #}
+  {% if ot_primera %}
+  <div class="field-hint field-ot__titulo-hint">Primera OT de este anunciante: podés cambiar el número y la numeración sigue desde ahí.</div>
+  {% else %}
+  <div class="field-hint field-ot__titulo-hint">¿Recuperás una OT anterior? Cambiá el número por el que corresponda.</div>
+  {# base.html lo muestra si se tipea un número nuevo distinto del sugerido. #}
+  <div class="field-hint field-ot__recuperada" hidden></div>
+  {% endif %}
+  <input type="text" name="ot_titulo" class="field-ot__titulo-input" data-ot-generada="{{ ot_generada }}"{% if ot_primera %} data-ot-primera{% endif %}
+         required maxlength="60" autocomplete="off" value="{{ ot_titulo or '' }}"
+         placeholder="Título de la OT nueva (ej. Catálogo en inglés)" aria-label="Título de la OT interna nueva">
+  {% endif %}
+</div>
+{% endif %}

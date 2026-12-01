@@ -10,6 +10,8 @@ informes/   # pipeline Advertys -> informes HTML dinamicos. Solo lectura
             # contra Advertys. Ver informes/CLAUDE.md.
 ot/         # app web (FastAPI+Postgres) de tareas/OT del equipo. Va a
             # escribir en Advertys (alta de OT). Ver ot/CLAUDE.md.
+ot-odoo/    # copia LOCAL de ot/ para desarrollar la integración con
+            # Odoo sin tocar producción. Ver ot-odoo/CLAUDE.md.
 odoo/       # ERP contable Odoo 19 Community + ADHOC, que a futuro
             # reemplaza a Advertys. Hoy solo staging local. Ver
             # odoo/CLAUDE.md.

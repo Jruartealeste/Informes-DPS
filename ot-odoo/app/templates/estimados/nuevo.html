@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "estimados/_seleccion.html" as sel %}
+{% block titulo %}Nuevo Estimado · OT sistema {{ numero_ot_advertys }} · Órdenes de trabajo{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header__row">
+    <div>
+      <div class="page-header__kicker">OT de sistema {{ numero_ot_advertys }}</div>
+      <h1 class="page-header__title">Armar resumen de Estimado</h1>
+    </div>
+  </div>
+</div>
+
+<div class="table-scroll">
+  <form method="post" action="/estimados" id="form-nuevo-estimado" class="card card--estimado-form">
+    <input type="hidden" name="numero_ot_advertys" value="{{ numero_ot_advertys }}">
+    <input type="hidden" name="tarea_ids" id="tarea_ids_input">
+
+    <div class="card__field-label">Título del Estimado</div>
+    <input type="text" name="titulo" class="input-full" placeholder="Ej. Campaña institucional - Setiembre" required>
+
+    <div class="card__field-label card__field-label--sep">Tareas a incluir</div>
+    <p class="form-nota">
+      Tareas de esta OT de sistema que todavía no están en ningún Estimado.
+      <span class="info-tip">
+        <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
+        <span class="info-tip__panel" role="note">
+          Incluye las de otras OT internas que la compartan. Esto arma el resumen local — la carga real del
+          Estimado y sus items en Advertys se sigue haciendo a mano.
+        </span>
+      </span>
+    </p>
+
+    {% if grupos %}
+    {{ sel.lista(grupos, '/estimados/nuevo?ot_advertys=' ~ numero_ot_advertys) }}
+    <div class="page-header__actions form-acciones">
+      <button type="submit" class="btn btn--primary">Crear resumen de Estimado</button>
+    </div>
+    {% else %}
+    <p class="empty-state">
+      No hay tareas disponibles para esta OT de sistema — o todavía no tiene tareas cargadas, o ya están
+      todas asignadas a otro Estimado.
+    </p>
+    {% endif %}
+  </form>
+</div>
+
+{% if grupos %}{{ sel.script('form-nuevo-estimado') }}{% endif %}
+{% endblock %}

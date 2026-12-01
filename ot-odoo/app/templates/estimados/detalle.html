@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block titulo %}{{ est.titulo }} · Estimados · Órdenes de trabajo{% endblock %}
+{% block content %}
+{% from "_iconos.html" import icono %}
+{% import "estimados/_seleccion.html" as sel %}
+
+<div class="ot-header">
+  <a href="/estimados" class="ot-header__back">← Estimados</a>
+  <div class="ot-header__title-row">
+    <h1 class="ot-header__title">{{ est.titulo }}</h1>
+    <span class="badge {{ 'badge--estimado-generado' if est.estado == 'GENERADO' else 'badge--estimado-borrador' }}">
+      {{ 'GENERADO EN ADVERTYS' if est.estado == 'GENERADO' else 'BORRADOR' }}
+    </span>
+  </div>
+  <div class="ot-header__antiguedad">
+    OT de sistema {{ est.numero_ot_advertys }}
+    {% if est.numero_estimado %} · Estimado Advertys N° {{ est.numero_estimado }}{% endif %}
+    · creado el {{ est.creado_en }}
+  </div>
+</div>
+
+<div class="ot-cards-row">
+  <div class="card card--estimado-resumen">
+    <div class="card__eyebrow">Resumen para cargar en Advertys</div>
+    <p class="form-nota">
+      Esta tabla es solo de lectura local: los items y montos del Estimado se cargan a mano en Advertys
+      (OT {{ est.numero_ot_advertys }} → {% if est.numero_estimado %}abrir el Estimado {{ est.numero_estimado }}{% else %}"Nuevo Estimado"{% endif %}).
+      Tené esta pantalla al lado mientras los cargás.
+    </p>
+  </div>
+
+  <div class="card card--estimado-resumen">
+    <div class="card__eyebrow">Google Sheet con los items</div>
+    <p class="form-nota">
+      Link del sheet de este Estimado (siempre el mismo diseño). Esta app no lo lee: se lo pedís a Claude
+      ("cargá los items del Estimado {{ est.numero_estimado or est.id }}"), que lo lee y los carga en Advertys.
+    </p>
+    <form method="post" action="/estimados/{{ est.id }}/sheet" class="ot-sistema__form form-alta-estimado">
+      <input type="url" name="sheet_url" value="{{ est.sheet_url or '' }}" placeholder="https://docs.google.com/spreadsheets/d/..." maxlength="500" style="min-width:260px">
+      <input type="text" name="sheet_pestana" value="{{ est.sheet_pestana }}" placeholder="Pestaña" maxlength="80" aria-label="Pestaña">
+      <input type="number" name="sheet_fila_inicio" value="{{ est.sheet_fila_inicio }}" min="1" max="10000" placeholder="Fila inicial" aria-label="Fila inicial" style="width:110px">
+      <select name="items_modo" aria-label="Modo de precio">
+        <option value="cantidad" {{ 'selected' if est.items_modo == 'cantidad' }}>Cantidad × unitario</option>
+        <option value="total" {{ 'selected' if est.items_modo == 'total' }}>Precio final directo</option>
+      </select>
+      <button type="submit" class="btn btn--small">Guardar</button>
+    </form>
+    {% if est.sheet_url %}<p class="form-nota" style="margin-top:4px"><a href="{{ est.sheet_url }}" target="_blank" rel="noopener">Abrir el sheet ↗</a> · dejar el link vacío y guardar lo quita.</p>{% endif %}
+  </div>
+
+  {% if est.es_borrador %}
+  <div class="card card--estimado-resumen">
+    <div class="card__eyebrow">Alta en Advertys</div>
+    {% if est.solicitud_pendiente %}
+    <p class="form-nota">
+      Ya hay un pedido de alta pendiente para este Estimado —
+      <a href="/estimados/solicitudes">ver en Solicitudes de alta</a> para copiar el comando o cargar el
+      número resultante.
+    </p>
+    {% else %}
+    <p class="form-nota">
+      Esta app nunca crea el Estimado en Advertys sola: o cargás el número si ya existe, o armás un pedido
+      para correr <code>crear_estimado.py</code> a mano desde <code>informes/</code>.
+    </p>
+    <form method="post" action="/estimados/{{ est.id }}/cargar-numero" class="ot-sistema__form form-alta-estimado">
+      <input type="text" name="numero_estimado" placeholder="N° de Estimado existente">
+      <button type="submit" class="btn btn--small">Cargar número</button>
+    </form>
+    <form method="post" action="/estimados/{{ est.id }}/generar-en-advertys" class="ot-sistema__form form-alta-estimado" style="margin-top:8px">
+      <input type="text" name="fecha_solicitada" placeholder="Fecha solicitada — opcional" maxlength="10" pattern="\d{1,2}/\d{1,2}/\d{4}" title="D/M/AAAA">
+      <input type="text" name="fecha_analisis" placeholder="Fecha análisis — opcional" maxlength="10" pattern="\d{1,2}/\d{1,2}/\d{4}" title="D/M/AAAA">
+      <button type="submit" class="btn btn--small btn--primary">Generar Estimado en Advertys</button>
+    </form>
+    <p class="form-nota" style="margin-top:4px">Fechas en formato D/M/AAAA — si se dejan vacías, Advertys precarga la fecha de hoy.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card card--tareas table-scroll">
+    <div class="table-card table-card--estimado-detalle">
+      <div class="table-head table-head--estimado-detalle">
+        <div>OT</div><div>Detalle</div><div>Tipo</div>{% if est.editable %}<div></div>{% endif %}
+      </div>
+      {% for g in est.grupos %}
+      {% if est.grupos | length > 1 %}
+      <div class="row-grupo--estimado-detalle">OT interna {{ g.ot_numero }} · {{ g.tareas | length }} tarea{{ 's' if g.tareas | length != 1 }}</div>
+      {% endif %}
+      {% for t in g.tareas %}
+      <div class="row-tarea--estimado-detalle">
+        <div class="cell-mono">OT {{ t.ot_numero }}</div>
+        <div class="cell-detalle">{{ t.detalle }}</div>
+        <div class="cell-muted">{{ t.tipos_label }}</div>
+        {% if est.editable %}
+        <div style="display:flex;gap:12px;align-items:center">
+          <form method="post" action="/estimados/tareas/{{ t.id }}/desdoblar?volver=/estimados/{{ est.id }}">
+            <button type="submit" class="link-btn" title="Crea una copia libre de esta tarea para ponerla en otro Estimado">Desdoblar</button>
+          </form>
+          <form method="post" action="/estimados/{{ est.id }}/tareas/{{ t.id }}/quitar">
+            <button type="submit" class="link-btn btn--icono" aria-label="Quitar del Estimado" title="Quitar del Estimado">{{ icono("quitar") }}<span class="solo-escritorio">Quitar</span></button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% endfor %}
+      {% if not est.tareas %}
+      <p class="empty-state">Todavía no tiene tareas.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not est.es_borrador %}
+  <div class="card card--estimado-resumen">
+    <div class="card__eyebrow">Vínculo con Advertys</div>
+    <p class="form-nota">
+      Enlazado al Estimado N° {{ est.numero_estimado }}.
+      <span class="info-tip">
+        <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
+        <span class="info-tip__panel" role="note">
+          Si el número está mal o ese Estimado ya no existe en Advertys, desenlazalo: vuelve a Borrador con sus
+          tareas y podés cargar otro número o pedir un alta nueva. No modifica nada en Advertys.
+        </span>
+      </span>
+    </p>
+    <form method="post" action="/estimados/{{ est.id }}/desenlazar"
+          onsubmit="return confirm('¿Desenlazar el Estimado N° {{ est.numero_estimado }} de Advertys? Vuelve a Borrador; en Advertys no se toca nada.');">
+      <button type="submit" class="btn btn--small btn--peligro">Desenlazar de Advertys</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if est.editable and grupos_disponibles %}
+  <form method="post" action="/estimados/{{ est.id }}/agregar" id="form-agregar-tareas" class="card card--estimado-resumen">
+    <input type="hidden" name="tarea_ids" id="tarea_ids_input">
+    <div class="card__eyebrow">Agregar tareas · OT sistema {{ est.numero_ot_advertys }}</div>
+    <div style="margin-top:10px;">{{ sel.lista(grupos_disponibles, '/estimados/' ~ est.id) }}</div>
+    <div class="page-header__actions form-acciones">
+      <button type="submit" class="btn btn--small">Agregar tildadas</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+
+{% if est.editable and grupos_disponibles %}{{ sel.script('form-agregar-tareas') }}{% endif %}
+
+{% endblock %}
