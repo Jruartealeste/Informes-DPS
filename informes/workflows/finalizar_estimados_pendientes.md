@@ -45,6 +45,15 @@ granularidad de ejecución (un estimado por vez, con revisión intermedia).
    - Estimados BLOQUEADOS en el chequeo en vivo, con motivo puntual (puede
      pasar aunque el semáforo local haya dado verde — ver "Notas del flujo
      de cierre de OT" en el README, ej. desfasaje de imputaciones).
+   - **Chequeo OT ↔ estimado (agregado 2026-11-27, pedido de Javier):**
+     con la ficha abierta, `verificar_ot_y_estimado` confirma que el
+     título dice `Estimado Costos - <est>-…` y que `Nº O.T.:` dice
+     `OT <ot>-…`. Si no coinciden (ej. `ir_a_ot`/`get_by_text` clickeó
+     otra fila que comparte el número como texto), el estimado sale
+     BLOQUEADO con el motivo. Mismo chequeo en `chequear-estimado` y en
+     `finalizar-estimado` (ahí aborta antes de clickear "Editar").
+     `finalizar-estimado` exige siempre `<numero_ot> <numero_estimado>`
+     — se eliminó la OT 235 por defecto que tenía de la primera prueba.
 3. **Presentarle a Javier la propuesta concreta** (qué estimados se
    finalizarían, de qué OT — marcando si esa OT ya está Cerrada — y qué
    quedó bloqueado y por qué) y **esperar su confirmación explícita antes

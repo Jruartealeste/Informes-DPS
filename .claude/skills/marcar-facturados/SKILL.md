@@ -27,10 +27,16 @@ Todo parado en `informes/` (`cd informes` si la sesión arrancó en la raíz).
    `OT_SYNC_URL=https://ot-sand-iota.vercel.app OT_SYNC_TOKEN=<SYNC_TOKEN de ot/.env> python -m modules.sync_tareas_app.marcar_facturados`
    (leer el token del archivo sin imprimirlo; usar `PYTHONIOENCODING=utf-8`
    si la consola rompe con acentos).
-3. **Presentar a Javier** los tres bloques (a marcar / todavía no facturados /
-   no están en advertys.db) y **esperar su OK explícito**. Si hay Estimados
+3. **Presentar a Javier** los cuatro bloques (a marcar / todavía no facturados /
+   OT no coincide / no están en advertys.db) y **esperar su OK explícito**. Si hay Estimados
    "Finalizado" con `facturado/neto=0%`, resaltarlos: entran igual por regla,
    pero conviene que los vea.
+   **Chequeo OT ↔ estimado:** el script compara la OT que la app tiene
+   cargada en cada Estimado con la `numero_ot` de ese Estimado en Advertys.
+   Si no coincide (o la app no tiene OT), ese número de Estimado **no se
+   marca** aunque esté facturado y sale en el bloque "OT NO COINCIDE":
+   mostrárselo a Javier para que corrija la OT o el número en la app. No
+   forzar el cierre a mano de esos casos.
 4. Con el OK: mismo comando + `--aplicar`. Verificar corriendo el dry-run de
    nuevo (debe dar 0 a marcar) y reportar cuántas tareas se marcaron.
 

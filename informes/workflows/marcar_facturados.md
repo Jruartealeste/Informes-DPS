@@ -32,9 +32,18 @@ decide, porque el neto incluye conceptos que no se facturan (~90% típico).
    OT_SYNC_URL=https://ot-sand-iota.vercel.app OT_SYNC_TOKEN=<SYNC_TOKEN de ot/.env> \
    python -m modules.sync_tareas_app.marcar_facturados
    ```
-   Imprime tres bloques: A MARCAR FACTURADO, TODAVÍA NO FACTURADOS, y NO ESTÁN
-   en advertys.db (si aparece alguno, la ingesta quedó vieja: repetir el
-   paso 1).
+   Imprime cuatro bloques: A CERRAR, TODAVÍA NO FACTURADOS, OT NO COINCIDE y
+   NO ESTÁN en advertys.db (si aparece alguno, la ingesta quedó vieja:
+   repetir el paso 1).
+
+   **OT NO COINCIDE** (agregado 2026-11-27, pedido de Javier): la OT cargada
+   en el Estimado de la app (`numero_ot_advertys`) no es la `numero_ot` de
+   ese Estimado en Advertys, o la app no tiene OT. Ese número no se marca
+   aunque esté facturado: suele ser un número de Estimado mal tipeado o una
+   OT mal elegida en la app, y cerrarlo cerraría tareas que no son. Como el
+   POST marca por número de Estimado, si una sola fila de la app con ese
+   número no coincide se excluye el número entero. Caso real del primer
+   uso: Est 612 y 607 con OT 302 en la app y OT 306 / 289 en Advertys.
 3. **Mostrarle a Javier la lista y esperar su OK** (mismo patrón que el resto
    de los flujos que modifican datos).
 4. Con el OK, repetir el comando agregando `--aplicar`. Devuelve

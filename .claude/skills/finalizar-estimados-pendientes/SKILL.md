@@ -37,14 +37,24 @@ flujos (uno cierra OT, el otro limpia estimados sueltos de OT ya cerradas).
 2. `python -m modules.ordenes_trabajo.cerrar_ot listar-candidatos-estimados`
    (solo lectura) para obtener: estimados listos para finalizar (con la OT
    marcada si ya está Cerrada), y estimados bloqueados con motivo.
-3. Presentarte la propuesta y **esperar tu OK explícito** antes de escribir
+3. **Chequear que OT y estimado coincidan** antes de proponer: cada par
+   `OT / Estimado` de la propuesta tiene que ser el mismo que figura en
+   `advertys.db` (`estimados_costos.numero_ot`) y el que muestra la ficha
+   en vivo (título `Estimado Costos - <est>-…` y `Nº O.T.: OT <ot>-…`).
+   El script ya lo verifica solo (`verificar_ot_y_estimado`, en
+   `listar-candidatos-estimados`, `chequear-estimado` y
+   `finalizar-estimado`): si no coinciden, el estimado sale BLOQUEADO
+   con el motivo y `finalizar-estimado` aborta antes de tocar "Editar".
+   Nunca pasar a `finalizar-estimado` un par que no salió tal cual del
+   listado, ni omitir la OT (es obligatoria, ya no hay OT por defecto).
+4. Presentarte la propuesta y **esperar tu OK explícito** antes de escribir
    nada — modo "proponer y confirmar" (no autopilot).
-4. Recién con tu confirmación: `finalizar-estimado <ot> <estimado>` de a
+5. Recién con tu confirmación: `finalizar-estimado <ot> <estimado>` de a
    uno para cada estimado aprobado — revisando la captura de cada paso
    antes de seguir con el siguiente.
-5. Si algo sale bloqueado o Advertys rechaza una transición: parar y
+6. Si algo sale bloqueado o Advertys rechaza una transición: parar y
    reportar el motivo real, no reintentar a ciegas.
-6. Reportar qué se finalizó, qué quedó bloqueado (y por qué), y dónde están
+7. Reportar qué se finalizó, qué quedó bloqueado (y por qué), y dónde están
    las capturas (`exploracion/screenshots/`).
 
 ## Notas

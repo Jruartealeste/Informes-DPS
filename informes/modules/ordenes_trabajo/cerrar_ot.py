@@ -52,13 +52,14 @@ dieron "listo" en el semaforo local. Ver
 `workflows/finalizar_estimados_pendientes.md` para el flujo completo.
 
 Uso:
-    python -m modules.ordenes_trabajo.cerrar_ot finalizar-estimado <numero_estimado>
+    python -m modules.ordenes_trabajo.cerrar_ot finalizar-estimado <numero_ot> <numero_estimado>
     python -m modules.ordenes_trabajo.cerrar_ot cerrar-ot <numero_ot>
     python -m modules.ordenes_trabajo.cerrar_ot chequear-estimado <numero_ot> <numero_estimado>
     python -m modules.ordenes_trabajo.cerrar_ot listar-candidatos
     python -m modules.ordenes_trabajo.cerrar_ot listar-candidatos-estimados
 """
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -274,6 +275,29 @@ def chequear_estimado_completo(page, numero_estimado):
     return (len(motivos) == 0, motivos)
 
 
+def verificar_ot_y_estimado(page, numero_ot, numero_estimado):
+    """SOLO LECTURA. Con la ficha del estimado ya abierta, confirma que lo que
+    muestra Advertys es exactamente el par pedido: el titulo
+    'Estimado Costos - <est>-...' y el link 'Nº O.T.: OT <ot>-...'. Protege contra
+    que ir_a_ot()/get_by_text() hayan clickeado otra fila que comparte el
+    numero como texto en otra columna (agregado 2026-11-27, pedido de Javier).
+
+    Devuelve lista de discrepancias (vacia = coincide)."""
+    texto = page.locator("body").inner_text()
+    problemas = []
+    m_est = re.search(r"Estimado Costos\s*-\s*(\d+)\s*-", texto)
+    if not m_est:
+        problemas.append("No se pudo leer el numero de estimado en la ficha abierta")
+    elif m_est.group(1) != str(numero_estimado).strip():
+        problemas.append(f"La ficha abierta es el estimado {m_est.group(1)}, no el {numero_estimado}")
+    m_ot = re.search(r"O\.T\.:\s*OT\s*(\d+)\s*-", texto)
+    if not m_ot:
+        problemas.append("No se pudo leer el Nº O.T. en la ficha del estimado")
+    elif m_ot.group(1) != str(numero_ot).strip():
+        problemas.append(f"El estimado {numero_estimado} pertenece a la OT {m_ot.group(1)}, no a la OT {numero_ot}")
+    return problemas
+
+
 def click_boton_visible(page, texto, timeout=5000):
     """Clickea el primer elemento VISIBLE con este texto exacto (evita
     matchear items de menu lateral / opciones ocultas con el mismo texto)."""
@@ -401,6 +425,14 @@ def finalizar_estimado(numero_ot, numero_estimado):
         page.wait_for_timeout(800)
         shot(page, f"est_{numero_estimado}_01_antes")
 
+        discrepancias = verificar_ot_y_estimado(page, numero_ot, numero_estimado)
+        if discrepancias:
+            browser.close()
+            raise RuntimeError(
+                "OT y estimado no coinciden, abortando sin tocar nada: " + "; ".join(discrepancias)
+            )
+        print(f"  OK: la ficha abierta es el estimado {numero_estimado} de la OT {numero_ot}.")
+
         estado_actual = page.locator("text=Estado:").locator("xpath=..").inner_text()
         print(f"  Estado actual (antes de editar): {estado_actual.strip()}")
         if "Finalizado" in estado_actual or "Anulado" in estado_actual:
@@ -509,6 +541,12 @@ def chequear_estimado(numero_ot, numero_estimado):
         esperar_postback(page)
         page.wait_for_timeout(800)
 
+        discrepancias = verificar_ot_y_estimado(page, numero_ot, numero_estimado)
+        if discrepancias:
+            print("NO COINCIDE OT/estimado: " + "; ".join(discrepancias))
+            browser.close()
+            return
+
         completo, motivos = chequear_estimado_completo(page, numero_estimado)
         if completo:
             print(f"OK: estimado {numero_estimado} esta completo (proveedores con O.C. vigente, factura contabilizada).")
@@ -610,6 +648,11 @@ def listar_candidatos():
                 fila_est.first.click(timeout=5000)
                 esperar_postback(page)
                 page.wait_for_timeout(600)
+
+                discrepancias = verificar_ot_y_estimado(page, numero_ot, numero_estimado)
+                if discrepancias:
+                    bloqueados.append((numero_ot, numero_estimado, titulo, discrepancias))
+                    continue
 
                 completo, motivos = chequear_estimado_completo(page, numero_estimado)
                 if completo:
@@ -718,6 +761,11 @@ def listar_candidatos_estimados():
                 esperar_postback(page)
                 page.wait_for_timeout(600)
 
+                discrepancias = verificar_ot_y_estimado(page, numero_ot, numero_estimado)
+                if discrepancias:
+                    bloqueados.append((numero_ot, numero_estimado, titulo, discrepancias))
+                    continue
+
                 completo, motivos = chequear_estimado_completo(page, numero_estimado)
                 if completo:
                     listos.append((numero_ot, numero_estimado, titulo))
@@ -751,12 +799,11 @@ def main():
     elif accion == "listar-candidatos-estimados":
         listar_candidatos_estimados()
     elif accion == "finalizar-estimado":
-        if len(sys.argv) < 3:
+        if len(sys.argv) < 4:
+            print("ERROR: finalizar-estimado exige <numero_ot> <numero_estimado> (sin OT por defecto).")
             print(__doc__)
             sys.exit(1)
-        numero_ot, numero_estimado = "235", sys.argv[2]
-        if len(sys.argv) > 3:
-            numero_ot, numero_estimado = sys.argv[2], sys.argv[3]
+        numero_ot, numero_estimado = sys.argv[2], sys.argv[3]
         finalizar_estimado(numero_ot, numero_estimado)
     elif accion == "cerrar-ot":
         if len(sys.argv) < 3:
