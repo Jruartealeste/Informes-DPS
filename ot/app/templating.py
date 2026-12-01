@@ -3,15 +3,17 @@ from pathlib import Path
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 
 from app import vencimientos
 from app.cliente_ctx import CLIENTE_DEFAULT, COOKIE_CLIENTE
 from app.db import get_db
+from app.labels import FACTURACION_OCULTA_DEFAULT
 from app.models import (
     Cliente,
     EstadoSolicitudAltaEstimado,
     EstadoSolicitudAltaOt,
+    EstadoTarea,
     OtInterna,
     RolUsuario,
     SolicitudAltaEstimado,
@@ -24,6 +26,16 @@ from app.viewmodels import links_de
 # public/ (no app/): en Vercel el CDN sirve public/** sin pasar por la función
 # Python. Ver vercel.json (headers de cache) y app/main.py (mount local).
 STATIC_DIR = Path(__file__).parent.parent / "public" / "static"
+
+
+def _tarea_visible():
+    """Condición SQL de "tarea que se ve en Tareas con los filtros por
+    defecto": no ANULADA (sin estado cuenta) y facturación fuera de
+    FACTURACION_OCULTA_DEFAULT. Misma regla que viewmodels.grupo_vm."""
+    return and_(
+        or_(Tarea.estado_tarea.is_(None), Tarea.estado_tarea != EstadoTarea.ANULADA),
+        Tarea.estado_facturacion.notin_(FACTURACION_OCULTA_DEFAULT),
+    )
 
 
 def _contexto_clientes(request: Request) -> dict:
@@ -43,14 +55,23 @@ def _contexto_clientes(request: Request) -> dict:
         # cada una es una ida y vuelta a Neon por request. El cliente activo
         # se resuelve en Python sobre esa misma lista (cookie, o ALUAR por
         # default — misma regla que cliente_ctx.cliente_activo).
+        # Los contadores (selector y badges) cuentan lo que muestra cada
+        # listado con sus filtros por defecto, siempre del anunciante activo:
+        # tareas no anuladas ni CERRADO / NO CORRESPONDE (= F_EST_DEFAULT /
+        # F_FAC_DEFAULT de Tareas).
         filas = db.execute(
-            select(Cliente.id, Cliente.nombre, Cliente.activo, func.count(Tarea.id))
+            select(
+                Cliente.id,
+                Cliente.nombre,
+                Cliente.activo,
+                func.coalesce(func.sum(case((_tarea_visible(), 1), else_=0)), 0),
+            )
             .outerjoin(OtInterna, OtInterna.cliente_id == Cliente.id)
             .outerjoin(Tarea, Tarea.ot_interna_id == OtInterna.id)
             .group_by(Cliente.id, Cliente.nombre, Cliente.activo)
             .order_by(Cliente.id)
         ).all()
-        todos = [{"id": i, "nombre": n, "activo": a, "total_tareas": t} for i, n, a, t in filas]
+        todos = [{"id": i, "nombre": n, "activo": a, "n_tareas": int(t)} for i, n, a, t in filas]
         crudo = request.cookies.get(COOKIE_CLIENTE)
         activo_id = None
         if crudo and crudo.isdigit():
@@ -61,6 +82,16 @@ def _contexto_clientes(request: Request) -> dict:
         # (solo lectura, desde la pantalla Anunciantes), aparece marcado.
         clientes_sidebar = [c for c in todos if c["activo"] or c["id"] == activo_id]
         actual = next((c for c in todos if c["id"] == activo_id), None)
+        # OT internas del listado por defecto: se ocultan las "cerradas" (con
+        # tareas y todas anuladas / CERRADO / NO CORRESPONDE, viewmodels.grupo_vm).
+        # Una OT sin tareas sí se ve.
+        tiene_tareas = select(Tarea.id).where(Tarea.ot_interna_id == OtInterna.id).exists()
+        tiene_visibles = select(Tarea.id).where(Tarea.ot_interna_id == OtInterna.id, _tarea_visible()).exists()
+        n_ots = db.scalar(
+            select(func.count())
+            .select_from(OtInterna)
+            .where(OtInterna.cliente_id == activo_id, or_(~tiene_tareas, tiene_visibles))
+        ) if activo_id is not None else 0
         # AuthMiddleware ya leyó el rol de la base en este request.
         rol = getattr(request.state, "rol_usuario", None)
         if rol is None:
@@ -93,6 +124,8 @@ def _contexto_clientes(request: Request) -> dict:
             "n_altas_ot_pendientes": n_altas_ot,
             "n_altas_estimado_pendientes": n_altas_estimado,
             "clientes_sidebar": clientes_sidebar,
+            "sidebar_n_tareas": actual["n_tareas"] if actual else 0,
+            "sidebar_n_ots": n_ots or 0,
             "cliente_activo_id": activo_id,
             "cliente_solo_lectura": bool(actual and not actual["activo"]),
             "es_admin": rol == RolUsuario.ADMIN,

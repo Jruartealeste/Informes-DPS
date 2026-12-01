@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.db import get_db
@@ -19,8 +19,6 @@ def _ctx_base(request: Request, db: Session) -> dict:
         "seccion_activa": "facturacion",
         "tema": request.cookies.get("tema", "dark"),
         "densidad": request.cookies.get("densidad", "1") != "0",
-        "total_tareas": db.scalar(select(func.count()).select_from(Tarea)) or 0,
-        "total_ots": db.scalar(select(func.count()).select_from(OtInterna)) or 0,
     }
 
 

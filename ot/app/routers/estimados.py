@@ -55,8 +55,6 @@ def _ctx_base(request: Request, db: Session) -> dict:
         "seccion_activa": "estimados",
         "tema": request.cookies.get("tema", "dark"),
         "densidad": request.cookies.get("densidad", "1") != "0",
-        "total_tareas": db.scalar(select(func.count()).select_from(Tarea)) or 0,
-        "total_ots": db.scalar(select(func.count()).select_from(OtInterna)) or 0,
     }
 
 

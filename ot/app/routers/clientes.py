@@ -75,24 +75,10 @@ def _guardar(db: Session, cliente: Cliente, nombre: str, numero_ot_inicial: str,
         cliente.anunciantes.append(ClienteAnunciante(anunciante=a))
 
 
-def _contadores_sidebar(request: Request, db: Session) -> dict:
-    """Los badges de Tareas / OT internas del sidebar (las demás páginas los
-    pasan igual: total de tareas, OT internas del anunciante elegido)."""
-    from app.cliente_ctx import cliente_activo
-    from app.routers.ordenes_trabajo import _total_tareas
-
-    actual = cliente_activo(request, db)
-    total_ots = db.scalar(
-        select(func.count()).select_from(OtInterna).where(OtInterna.cliente_id == (actual.id if actual else None))
-    )
-    return {"total_tareas": _total_tareas(db), "total_ots": total_ots or 0}
-
-
 def _contexto_form(request: Request, db: Session, cliente: Cliente | None) -> dict:
     from app.routers.ordenes_trabajo import siguiente_numero_interno
 
     return {
-        **_contadores_sidebar(request, db),
         "c": cliente,
         "relacionados": {a.anunciante for a in cliente.anunciantes} if cliente else set(),
         "anunciantes_advertys": _anunciantes_advertys(db),
@@ -122,8 +108,7 @@ def listado_anunciantes(request: Request, db: Session = Depends(get_db), _: Usua
         "clientes/list.html",
         {
             "filas": filas,
-            **_contadores_sidebar(request, db),
-            "seccion_activa": "anunciantes",
+                "seccion_activa": "anunciantes",
             "tema": request.cookies.get("tema", "dark"),
             "densidad": request.cookies.get("densidad", "1") != "0",
         },

@@ -196,7 +196,6 @@ def _contexto_tabla(db: Session, request: Request) -> dict:
     filtradas = _ordenar(_filtrar(todas, q, f_est, f_fac, f_resp, revision, vencidas), "" if agrupado else orden, dir_)
     n_vencidas, n_por_vencer = _contador_vencidas(todas)
 
-    grupos_todos = construir_grupos(todas)
     grupos_filtrados = construir_grupos(filtradas)
 
     return {
@@ -227,8 +226,6 @@ def _contexto_tabla(db: Session, request: Request) -> dict:
         "filas": [tarea_vm(t) for t in filtradas],
         "resumen_filtro": f"{len(filtradas)} de {len(todas)} tareas · {len(grupos_filtrados)} OT",
         "vacio": len(filtradas) == 0,
-        "total_tareas": len(todas),
-        "total_ots": len(grupos_todos),
         "agrupado_next": "0" if agrupado else "1",
         "revision_next": "0" if revision else "1",
         "vencidas_next": "0" if vencidas else "1",

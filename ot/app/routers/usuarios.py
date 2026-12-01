@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 from app.auth import requiere_admin
 from app.db import get_db
 from app.models import RolUsuario, Usuario
-from app.routers.clientes import _contadores_sidebar
 from app.templating import templates
 
 router = APIRouter()
@@ -53,7 +52,6 @@ def listado_usuarios(request: Request, db: Session = Depends(get_db), yo: Usuari
         {
             "filas": filas,
             "roles": ROLES,
-            **_contadores_sidebar(request, db),
             "seccion_activa": "usuarios",
             "tema": request.cookies.get("tema", "dark"),
             "densidad": request.cookies.get("densidad", "1") != "0",

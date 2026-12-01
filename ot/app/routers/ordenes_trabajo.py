@@ -64,10 +64,6 @@ def nuevo_numero(request: Request, db: Session = Depends(get_db)):
     )
 
 
-def _total_tareas(db: Session) -> int:
-    return db.scalar(select(func.count()).select_from(Tarea)) or 0
-
-
 def _cargar_ot(db: Session, numero_interno: str, cliente_id: int | None) -> OtInterna:
     """OT interna por número dentro del cliente (el número se repite entre
     anunciantes desde 2026-10-14)."""
@@ -117,15 +113,6 @@ def listado_ordenes_trabajo(request: Request, db: Session = Depends(get_db)):
         .options(joinedload(OtInterna.cliente), selectinload(OtInterna.tareas))
         .order_by(cast(OtInterna.numero_interno, Integer).desc())
     )
-    total_ots = db.scalar(select(func.count()).select_from(OtInterna).where(del_cliente)) or 0
-    n_sin_dps = (
-        db.scalar(
-            select(func.count())
-            .select_from(OtInterna)
-            .where(del_cliente, OtInterna.numero_ot_advertys.is_(None))
-        )
-        or 0
-    )
     ots = list(db.scalars(stmt).unique())
     # Ids de pedidos de alta PENDIENTES: cuentan para el botón "Solicitudes de
     # alta N" y marcan en la tabla las OT internas que esperan crearse en Advertys.
@@ -133,17 +120,18 @@ def listado_ordenes_trabajo(request: Request, db: Session = Depends(get_db)):
         db.scalars(select(SolicitudAltaOt.id).where(SolicitudAltaOt.estado == EstadoSolicitudAltaOt.PENDIENTE))
     )
     n_solicitudes_pendientes = len(pendientes)
+    vms = [{**ot_interna_vm(ot), "alta_pendiente": ot.solicitud_alta_id in pendientes} for ot in ots]
+    # Kicker y pestañas Sin/Con cuentan lo que se ve por defecto: sin las
+    # cerradas (mismo criterio que el badge del sidebar).
+    visibles = [o for o in vms if not o["cerrada"]]
     return templates.TemplateResponse(
         request,
         "ordenes_trabajo/list.html",
         {
-            "ots": [
-                {**ot_interna_vm(ot), "alta_pendiente": ot.solicitud_alta_id in pendientes} for ot in ots
-            ],
-            "total_ots": total_ots,
-            "n_sin_dps": n_sin_dps,
+            "ots": vms,
+            "total_ots": len(visibles),
+            "n_sin_dps": sum(1 for o in visibles if not o["dps"]),
             "n_solicitudes_pendientes": n_solicitudes_pendientes,
-            "total_tareas": _total_tareas(db),
             "dps_existentes": _dps_existentes(db, cliente.id if cliente else None),
             "centro_costo_opciones": CENTRO_COSTO_OPCIONES,
             "equipo_opciones": EQUIPO_OPCIONES,
@@ -173,8 +161,6 @@ def listado_solicitudes_alta(request: Request, db: Session = Depends(get_db), nu
             "solicitudes": [solicitud_alta_vm(s) for s in solicitudes],
             "n_pendientes": sum(1 for s in solicitudes if s.estado == EstadoSolicitudAltaOt.PENDIENTE),
             "nueva": nueva,
-            "total_ots": db.scalar(select(func.count()).select_from(OtInterna)) or 0,
-            "total_tareas": _total_tareas(db),
             "seccion_activa": "ordenes_trabajo",
             "tema": request.cookies.get("tema", "dark"),
             "densidad": request.cookies.get("densidad", "1") != "0",
@@ -220,8 +206,6 @@ def detalle_orden_trabajo(numero_interno: str, request: Request, db: Session = D
     vm = ot_interna_vm(ot)
     vm["hermanas"] = hermanas
 
-    total_ots = db.scalar(select(func.count()).select_from(OtInterna)) or 0
-
     return templates.TemplateResponse(
         request,
         "ordenes_trabajo/detalle.html",
@@ -230,8 +214,6 @@ def detalle_orden_trabajo(numero_interno: str, request: Request, db: Session = D
             "cliente": ot.cliente.nombre,
             "anunciante": ", ".join(a.anunciante for a in ot.cliente.anunciantes) or None,
             "desglose": desglose_facturacion_vm(ot.tareas),
-            "total_ots": total_ots,
-            "total_tareas": _total_tareas(db),
             "seccion_activa": "ordenes_trabajo",
             "tema": request.cookies.get("tema", "dark"),
             "densidad": request.cookies.get("densidad", "1") != "0",

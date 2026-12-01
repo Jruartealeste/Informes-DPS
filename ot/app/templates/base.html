@@ -38,7 +38,7 @@
         <div class="sidebar__group-label" id="sidebar-anunciante-label">Anunciante</div>
         <select class="sidebar__select" aria-labelledby="sidebar-anunciante-label" onchange="location.href = '/clientes/' + this.value + '/activar'">
           {% for c in clientes_sidebar %}
-          <option value="{{ c.id }}" title="{{ c.nombre }}" {{ 'selected' if c.id == cliente_activo_id else '' }}>{{ c.nombre }} ({{ c.total_tareas }}){{ ' · desactivado' if not c.activo }}{{ ' · ⚠ ' ~ venc_por_cliente[c.id] ~ ' vencida' ~ ('s' if venc_por_cliente[c.id] > 1) if venc_por_cliente.get(c.id) }}</option>
+          <option value="{{ c.id }}" title="{{ c.nombre }}" {{ 'selected' if c.id == cliente_activo_id else '' }}>{{ c.nombre }} ({{ c.n_tareas }}){{ ' · desactivado' if not c.activo }}{{ ' · ⚠ ' ~ venc_por_cliente[c.id] ~ ' vencida' ~ ('s' if venc_por_cliente[c.id] > 1) if venc_por_cliente.get(c.id) }}</option>
           {% endfor %}
         </select>
         {% set _activo = clientes_sidebar | selectattr('id', 'equalto', cliente_activo_id) | list %}
@@ -66,7 +66,7 @@
               <path d="M13 18h8"></path>
             </svg>
             <span class="sidebar__item-label">Tareas</span>
-            <span class="sidebar__badge">{{ total_tareas | default(0) }}</span>
+            <span class="sidebar__badge" title="Tareas visibles con los filtros por defecto (sin anuladas ni cerradas)">{{ sidebar_n_tareas | default(0) }}</span>
           </a>
           <a href="/ordenes-trabajo" class="sidebar__item {{ 'is-active' if seccion_activa == 'ordenes_trabajo' else '' }}" title="OT internas">
             <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -77,7 +77,7 @@
             </svg>
             <span class="sidebar__item-label">OT internas</span>
             {% if n_altas_ot_pendientes %}<span class="sidebar__alerta" role="status" aria-label="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys" title="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys">{{ n_altas_ot_pendientes }}</span>{% endif %}
-            <span class="sidebar__badge">{{ total_ots | default(0) }}</span>
+            <span class="sidebar__badge" title="OT internas sin contar las anuladas y cerradas">{{ sidebar_n_ots | default(0) }}</span>
           </a>
           <a href="/estimados" class="sidebar__item {{ 'is-active' if seccion_activa == 'estimados' else '' }}" title="Estimados">
             <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

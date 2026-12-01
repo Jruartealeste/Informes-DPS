@@ -1352,3 +1352,17 @@ Pedido de Javier: programar el envío de un mail de tarea para una fecha y hora.
 - **Deploy con migración:** migrar prod (`alembic upgrade head` con el
   `DATABASE_URL` de `.env.prod`) antes del push.
 - Tests: `tests/test_mail_programado.py`.
+
+## Contadores del sidebar unificados (2026-12-01)
+
+Antes cada router pasaba `total_tareas`/`total_ots` con criterios distintos
+(todos los anunciantes en unas pantallas, solo el activo en otras, sin los
+filtros por defecto) y los badges cambiaban según la pantalla. Ahora los calcula
+solo `templating._contexto_clientes` (`sidebar_n_tareas`, `sidebar_n_ots` y el
+`(N)` del selector): **anunciante activo y lo que muestra cada listado por
+defecto**. Tareas = no ANULADA (sin estado cuenta) y facturación fuera de
+`FACTURACION_OCULTA_DEFAULT` (`_tarea_visible`). OT internas = sin las
+"cerradas" de `viewmodels.grupo_vm` (una OT sin tareas sí cuenta; incluye Sin y
+Con OT de sistema). El encabezado de Tareas y el de OT internas, y las pestañas
+Sin/Con, usan el mismo criterio. Los resúmenes "N de M" siguen contando el total.
+Tests: `tests/test_sidebar_contadores.py`.
