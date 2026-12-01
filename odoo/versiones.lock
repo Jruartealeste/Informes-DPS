@@ -1,0 +1,8 @@
+# Repos de ADHOC fijados a commit exacto (rama 19.0). Ver CLAUDE.md,
+# "Política de versiones". Formato: <repo de github.com/ingadhoc> <sha>
+# Fijados 2026-12-01.
+odoo-argentina 8bae77e0e3095f998009690abf710afafa12ff00
+odoo-argentina-ce df2f8375a185a084bd8b30151124ec47f67dd7dc
+account-payment 7d9ffcffbb582b9f9c71b1aa2af18dac9fc53749
+account-financial-tools 9942fd248f8c8f5a4465523aad9c8b2003896a18
+account-invoicing 0c085084f29615ecfe6788de571adad3ab8fa229

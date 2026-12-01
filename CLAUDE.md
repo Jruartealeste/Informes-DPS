@@ -10,6 +10,9 @@ informes/   # pipeline Advertys -> informes HTML dinamicos. Solo lectura
             # contra Advertys. Ver informes/CLAUDE.md.
 ot/         # app web (FastAPI+Postgres) de tareas/OT del equipo. Va a
             # escribir en Advertys (alta de OT). Ver ot/CLAUDE.md.
+odoo/       # ERP contable Odoo 19 Community + ADHOC, que a futuro
+            # reemplaza a Advertys. Hoy solo staging local. Ver
+            # odoo/CLAUDE.md.
 .claude/    # skills y agents de Claude Code, compartidos por ambos
             # subproyectos (viven acá, no adentro de informes/ u ot/).
 docs/       # referencia general "skill-builder" (no específica de ningún
@@ -22,7 +25,8 @@ docs/       # referencia general "skill-builder" (no específica de ningún
   su `CLAUDE.md`: `informes/CLAUDE.md` para cualquier pedido sobre
   módulos de Advertys (cargar exports, regenerar informes, relevar un
   módulo nuevo); `ot/CLAUDE.md` para cualquier pedido sobre la app de
-  tareas/OT.
+  tareas/OT; `odoo/CLAUDE.md` para cualquier pedido sobre Odoo,
+  contabilidad o el reemplazo de Advertys.
 - **Cada subproyecto es su propia raíz de ejecución.** Los comandos
   Python de `informes/` (`python -m modules.<modulo>.<script>`) se corren
   parado en `informes/`, no acá — `cd informes` primero. Mismo criterio

@@ -1,0 +1,14 @@
+; Plantilla. tools/instalar.sh genera config/odoo.conf (no versionado)
+; reemplazando __ADMIN_PASSWD__ por la contraseña maestra de odoo/.env.
+[options]
+addons_path = /mnt/extra-addons,/mnt/vendor/odoo-argentina,/mnt/vendor/odoo-argentina-ce,/mnt/vendor/account-payment,/mnt/vendor/account-financial-tools,/mnt/vendor/account-invoicing
+data_dir = /var/lib/odoo
+db_host = db
+db_port = 5432
+db_user = odoo
+db_password = odoo
+admin_passwd = __ADMIN_PASSWD__
+db_name = aleste_staging
+dbfilter = ^aleste_staging$
+list_db = False
+proxy_mode = False

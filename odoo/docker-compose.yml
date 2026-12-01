@@ -1,0 +1,35 @@
+# Staging local de Odoo 19 Community. Ver CLAUDE.md.
+# La imagen va fijada a un tag fechado: no usar "19.0" a secas (se mueve).
+name: aleste-odoo
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo  # solo red interna de docker, sin puerto al host
+    volumes:
+      - odoo-db:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  odoo:
+    image: odoo:19.0-20261123
+    depends_on: [db]
+    environment:
+      HOST: db
+      USER: odoo
+      PASSWORD: odoo
+    command: ["odoo", "--config=/etc/odoo/odoo.conf"]
+    ports:
+      - "127.0.0.1:8069:8069"
+    volumes:
+      - odoo-data:/var/lib/odoo
+      - ./config:/etc/odoo
+      - ./vendor:/mnt/vendor:ro
+      - ./addons:/mnt/extra-addons:ro
+    restart: unless-stopped
+
+volumes:
+  odoo-db:
+  odoo-data:

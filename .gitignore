@@ -13,3 +13,8 @@ informes/salida/solicitudes_alta_*.jsonl
 
 # Estado de Resultados: montos de sueldos cargados a mano (ver inputs.example.json)
 informes/modules/estado_resultados/inputs.json
+
+# odoo/: repos de ADHOC clonados por tools/clonar_vendor.sh y secretos locales
+odoo/vendor/
+odoo/.env
+odoo/config/odoo.conf
