@@ -203,3 +203,47 @@ docker compose down -v          # borrar TODO (base incluida)
   `tools/cargar_datos_staging.py` desde `informes/advertys.db`); con el
   reemplazo hay que decidir contra qué se imputa (presupuesto, OT interna u
   otro agrupador).
+
+## Tarifario, tipos de ítem y margen (2026-12-02)
+
+- **Tarifario** = productos de servicio de la categoría **"Tarifario"** (precio
+  de lista sin IVA). La app los lista por la API y el precio se puede modificar
+  en cada presupuesto. Se carga con `python tools/cargar_tarifario.py
+  archivo.csv|.xlsx` (columnas `codigo` opcional, `articulo`, `precio`;
+  idempotente: actualiza nombre y precio por código). `--ejemplo` crea 3
+  artículos de muestra (`TAR-EJ-00x`, **precios inventados, no reales**).
+  **Pendiente: cargar el tarifario real (Javier pasa el archivo).** `.xlsx`
+  necesita `openpyxl`; si no está, exportar a CSV.
+- Productos genéricos (los crea `cargar_datos_staging.py`): `SRV-AGENCIA`,
+  `SRV-FEE`, `SRV-TERCEROS`.
+- `aleste_presupuesto` 19.0.1.1.0: depende de `sale_margin` y suma en
+  `sale.order.line` `aleste_tipo` (propia/fee/terceros) y `aleste_proveedor_id`.
+  El costo de los ítems de terceros va en `purchase_price` (Costo) y Odoo
+  calcula el margen. `instalar.sh` ahora hace `-u aleste_presupuesto`.
+- **Ojo con el margen total de Odoo**: cuenta las líneas propias y fee con costo
+  0, así que muestra un margen inflado (ej. S00006: 92 %). El margen real solo
+  existe para terceros; la app lo muestra aparte. Si hace falta, cargar un costo
+  estándar en los artículos del tarifario.
+
+## Compra automática a terceros (2026-12-02)
+
+Odoo ya trae la función (módulo estándar **`sale_purchase`**, instalado): al
+**confirmar** un presupuesto, genera solo la solicitud de compra (RFQ, en
+borrador) al proveedor de cada línea de servicio "subcontratado", con su
+cantidad, su costo y su cuenta analítica. Líneas del mismo proveedor van juntas
+en una sola solicitud.
+
+- Estándar, el proveedor sale de la lista de proveedores del producto; nosotros
+  lo elegimos **por ítem**. `aleste_presupuesto` 19.0.1.2.0 lo resuelve con el
+  gancho oficial `_retrieve_purchase_partner` (devuelve `aleste_proveedor_id`):
+  al confirmar, da de alta al proveedor como vendor de `SRV-TERCEROS` (precio 0:
+  no se usa), marca el producto como "Subcontract Service" y toma el **costo de la
+  línea** (`purchase_price`) como precio de la compra y la descripción de la línea
+  como nombre. Las líneas propias y fee no generan compra.
+- Probado: S00007 (2 líneas a RABBIONE + 1 a DC Power + 1 propia) → al confirmar
+  se crearon P00008 (RABBIONE, 2 líneas, $ 120.000 sin IVA) y P00009 (DC Power,
+  $ 100.000); la analítica de la línea viajó a la compra.
+- Lo que se confirmó **antes** de instalar el puente (S00006) no generó compra;
+  los presupuestos nuevos sí. Si hay que regenerar una, cancelar y reconfirmar.
+- Las solicitudes quedan en borrador: Compras las revisa/envía/confirma y de ahí
+  siguen el circuito ya probado (factura de compra → orden de pago con retención).

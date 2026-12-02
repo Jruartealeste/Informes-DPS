@@ -6,9 +6,13 @@
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='order_line']/list/field[@name='name']" position="after">
+                <field name="aleste_tipo" optional="show"/>
+                <field name="aleste_proveedor_id" optional="show"/>
                 <field name="aleste_links_trabajos" optional="show" string="Links a los trabajos"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/form//field[@name='name']" position="after">
+                <field name="aleste_tipo"/>
+                <field name="aleste_proveedor_id" invisible="aleste_tipo != 'terceros'"/>
                 <field name="aleste_links_trabajos" placeholder="Un link por línea (opcional)"/>
             </xpath>
             <xpath expr="//field[@name='payment_term_id']" position="after">

@@ -183,6 +183,20 @@ def main():
          "purchase_ok": False, "default_code": "SRV-AGENCIA"},
         c_prod, "Servicios de agencia (SRV-AGENCIA)")
 
+    # Productos genéricos para los otros tipos de ítem del presupuesto (el
+    # tarifario propio son productos de la categoría "Tarifario",
+    # tools/cargar_tarifario.py).
+    obtener_o_crear(
+        "product.product", [["default_code", "=", "SRV-FEE"]],
+        {"name": "Fee de agencia", "type": "service", "sale_ok": True,
+         "purchase_ok": False, "default_code": "SRV-FEE"},
+        c_prod, "Fee de agencia (SRV-FEE)")
+    obtener_o_crear(
+        "product.product", [["default_code", "=", "SRV-TERCEROS"]],
+        {"name": "Servicios de terceros", "type": "service", "sale_ok": True,
+         "purchase_ok": False, "default_code": "SRV-TERCEROS"},
+        c_prod, "Servicios de terceros (SRV-TERCEROS)")
+
     print("Plan analítico de OT")
     # Ajustes > Contabilidad > Contabilidad analítica (necesario para el plan)
     ajustes = call("res.config.settings", "create", vals_list=[{"group_analytic_accounting": True}])
