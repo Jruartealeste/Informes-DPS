@@ -1,13 +1,12 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.anunciantes import corresponde
 from app.auth import requiere_admin
 from app.cliente_ctx import COOKIE_CLIENTE
 from app.db import get_db
-from app.models import Cliente, ClienteAnunciante, OrdenTrabajoEspejo, OtInterna, ProductoAdvertys, Usuario
+from app.models import Cliente, OtInterna, Usuario
 from app.templating import templates
 
 router = APIRouter()
@@ -31,17 +30,7 @@ def activar_cliente(cliente_id: int, request: Request, db: Session = Depends(get
 
 # ---- Pantalla "Anunciantes" (ABM de clientes, solo ADMIN, 2026-10-14) ----
 # En la UI se llaman "anunciantes" (como el selector del sidebar); en el código
-# son `Cliente`, que se relaciona con uno o varios Anunciantes reales de
-# Advertys (`ClienteAnunciante`).
-
-
-def _anunciantes_advertys(db: Session) -> list[str]:
-    """Nombres de Anunciante que existen en Advertys según lo sincronizado
-    (catálogo de Productos y espejo de OT), más los ya relacionados a mano."""
-    nombres = set(db.scalars(select(ProductoAdvertys.anunciante).distinct()))
-    nombres |= {n for n in db.scalars(select(OrdenTrabajoEspejo.anunciante).distinct()) if n}
-    nombres |= set(db.scalars(select(ClienteAnunciante.anunciante).distinct()))
-    return sorted(nombres, key=str.lower)
+# son `Cliente`.
 
 
 def _parsear_numero_inicial(valor: str) -> int | None:
@@ -53,7 +42,7 @@ def _parsear_numero_inicial(valor: str) -> int | None:
     return int(valor)
 
 
-def _guardar(db: Session, cliente: Cliente, nombre: str, numero_ot_inicial: str, anunciantes: list[str]) -> None:
+def _guardar(db: Session, cliente: Cliente, nombre: str, numero_ot_inicial: str) -> None:
     nombre = " ".join(nombre.split())
     if not nombre:
         raise HTTPException(422, "Falta el nombre del anunciante.")
@@ -66,13 +55,6 @@ def _guardar(db: Session, cliente: Cliente, nombre: str, numero_ot_inicial: str,
         raise HTTPException(422, f"Ya existe un anunciante llamado «{nombre}».")
     cliente.nombre = nombre
     cliente.numero_ot_inicial = _parsear_numero_inicial(numero_ot_inicial)
-    elegidos = {a.strip() for a in anunciantes if a.strip()}
-    for rel in list(cliente.anunciantes):
-        if rel.anunciante not in elegidos:
-            db.delete(rel)
-    actuales = {rel.anunciante for rel in cliente.anunciantes}
-    for a in sorted(elegidos - actuales):
-        cliente.anunciantes.append(ClienteAnunciante(anunciante=a))
 
 
 def _contexto_form(request: Request, db: Session, cliente: Cliente | None) -> dict:
@@ -80,8 +62,6 @@ def _contexto_form(request: Request, db: Session, cliente: Cliente | None) -> di
 
     return {
         "c": cliente,
-        "relacionados": {a.anunciante for a in cliente.anunciantes} if cliente else set(),
-        "anunciantes_advertys": _anunciantes_advertys(db),
         "proximo_numero": siguiente_numero_interno(db, cliente) if cliente and cliente.id else None,
         "seccion_activa": "anunciantes",
         "tema": request.cookies.get("tema", "dark"),
@@ -93,7 +73,7 @@ def _contexto_form(request: Request, db: Session, cliente: Cliente | None) -> di
 def listado_anunciantes(request: Request, db: Session = Depends(get_db), _: Usuario = Depends(requiere_admin)):
     from app.routers.ordenes_trabajo import siguiente_numero_interno
 
-    clientes = list(db.scalars(select(Cliente).options(selectinload(Cliente.anunciantes)).order_by(Cliente.nombre)))
+    clientes = list(db.scalars(select(Cliente).order_by(Cliente.nombre)))
     n_ots = dict(db.execute(select(OtInterna.cliente_id, func.count()).group_by(OtInterna.cliente_id)).all())
     filas = [
         {
@@ -115,13 +95,6 @@ def listado_anunciantes(request: Request, db: Session = Depends(get_db), _: Usua
     )
 
 
-@router.get("/anunciantes/sugeridos")
-def anunciantes_sugeridos(nombre: str = "", db: Session = Depends(get_db), _: Usuario = Depends(requiere_admin)):
-    """Anunciantes de Advertys que corresponden a un nombre (misma inferencia
-    que el combo Producto, app/anunciantes.py: palabras o siglas)."""
-    return [a for a in _anunciantes_advertys(db) if corresponde(nombre, a)]
-
-
 @router.get("/anunciantes/nuevo")
 def form_nuevo_anunciante(request: Request, db: Session = Depends(get_db), _: Usuario = Depends(requiere_admin)):
     return templates.TemplateResponse(request, "clientes/form.html", _contexto_form(request, db, None))
@@ -133,10 +106,9 @@ def crear_anunciante(
     _: Usuario = Depends(requiere_admin),
     nombre: str = Form(""),
     numero_ot_inicial: str = Form(""),
-    anunciantes: list[str] = Form([]),
 ):
     cliente = Cliente(nombre="", activo=True)
-    _guardar(db, cliente, nombre, numero_ot_inicial, anunciantes)
+    _guardar(db, cliente, nombre, numero_ot_inicial)
     db.add(cliente)
     db.commit()
     return RedirectResponse("/anunciantes", status_code=303)
@@ -165,10 +137,9 @@ def editar_anunciante(
     _: Usuario = Depends(requiere_admin),
     nombre: str = Form(""),
     numero_ot_inicial: str = Form(""),
-    anunciantes: list[str] = Form([]),
 ):
     cliente = _cliente_o_404(db, cliente_id)
-    _guardar(db, cliente, nombre, numero_ot_inicial, anunciantes)
+    _guardar(db, cliente, nombre, numero_ot_inicial)
     db.commit()
     return RedirectResponse("/anunciantes", status_code=303)
 

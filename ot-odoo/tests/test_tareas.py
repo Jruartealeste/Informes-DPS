@@ -527,7 +527,7 @@ def test_titulo_de_ot_se_edita_desde_el_detalle_y_se_ve_en_el_listado(client, db
     r = client.post("/ordenes-trabajo/4600/titulo", data={"titulo": "Folleto institucional"}, follow_redirects=False)
     assert r.status_code == 303
     html = client.get("/ordenes-trabajo").text
-    assert "Folleto institucional" in html and 'data-titulo="Folleto institucional"' in html
+    assert "Folleto institucional" in html and 'data-o-titulo="Folleto institucional"' in html
 
 
 def test_fecha_de_vencimiento_opcional(client, db_session):

@@ -1,0 +1,92 @@
+<p class="form-nota form-nota--pageintro">
+  El número de OT interna es una guía de trabajo para el equipo: agrupa las tareas de un mismo trabajo. No sale
+  en los presupuestos ni tiene valor hacia afuera.
+</p>
+
+<div class="filters" id="filtros-ot">
+  <div class="filters__search">
+    <input type="text" id="filtro-q" placeholder="Buscar por número o título de la OT interna…" aria-label="Buscar OT internas" autocomplete="off">
+  </div>
+  <div class="segmented segmented--rapido" id="filtro-estado" role="radiogroup" aria-label="Estado de la OT interna">
+    <label class="segmented__opt is-active"><input type="radio" name="filtro_estado" value="" checked>Todas</label>
+    <label class="segmented__opt"><input type="radio" name="filtro_estado" value="ABIERTA">Abiertas</label>
+    <label class="segmented__opt"><input type="radio" name="filtro_estado" value="CERRADA">Cerradas</label>
+  </div>
+  <label class="filtros__check">
+    <input type="checkbox" id="filtro-cerradas">
+    Mostrar anuladas y cerradas <span class="filtros__check-n">({{ ots | selectattr('cerrada') | list | length }})</span>
+  </label>
+  <div class="filters__spacer"></div>
+  <div class="filters__summary" id="filtros-resumen"></div>
+</div>
+
+<div class="table-scroll">
+  <div class="table-card table-card--ot-list" data-ordenable>
+    <div class="table-head table-head--ot-list">
+      <div></div>
+      <div class="th-orden" role="button" tabindex="0" data-orden="n" data-tipo="n" aria-sort="none" title="Ordenar por OT interna">OT interna<span class="th-orden__flecha"></span></div>
+      <div class="th-orden" role="button" tabindex="0" data-orden="titulo" data-tipo="t" aria-sort="none" title="Ordenar por Título">Título<span class="th-orden__flecha"></span></div>
+      <div class="th-orden" role="button" tabindex="0" data-orden="estado" data-tipo="t" aria-sort="none" title="Ordenar por Estado">Estado<span class="th-orden__flecha"></span></div>
+      <div class="th-orden" role="button" tabindex="0" data-orden="tareas" data-tipo="n" aria-sort="none" title="Ordenar por Tareas">Tareas<span class="th-orden__flecha"></span></div>
+      <div class="th-orden" role="button" tabindex="0" data-orden="fac" data-tipo="n" aria-sort="none" title="Ordenar por Facturación">Facturación<span class="th-orden__flecha"></span></div>
+    </div>
+    {% for ot in ots %}
+    <div class="row-ot" data-fila data-o-n="{{ ot.n }}" data-o-titulo="{{ ot.titulo or '' }}" data-o-estado="{{ ot.ot_estado }}" data-o-tareas="{{ ot.total }}" data-o-fac="{{ (ot.facturadas / ot.total) if ot.total else '' }}" data-estado="{{ ot.ot_estado }}" data-cerrada="{{ '1' if ot.cerrada else '' }}">
+      <div class="row-ot__select"></div>
+      <a href="/ordenes-trabajo/{{ ot.n }}" class="row-ot__link">
+        <div class="row-ot__n">OT {{ ot.n }}</div>
+        <div class="row-ot__titulo{{ ' is-vacio' if not ot.titulo }}"{% if ot.titulo %} title="{{ ot.titulo }}"{% endif %}>{{ ot.titulo or 'Sin título' }}</div>
+        <div><span class="badge {{ 'badge--ot-abierta' if ot.ot_estado == 'ABIERTA' else 'badge--ot-cerrada' }}">{{ ot.ot_estado }}</span></div>
+        <div class="row-ot__tareas">
+          <span class="cell-mono">{{ ot.total }}</span>
+          {% if ot.semaforo_fac %}<span class="semaforo" role="img" aria-label="{% for d in ot.semaforo_fac %}{{ d.n }} {{ d.label|lower }}{{ ', ' if not loop.last }}{% endfor %}">{% for d in ot.semaforo_fac %}<span class="semaforo__dot" data-valor="{{ d.valor }}" title="{{ d.n }} {{ 'tarea' if d.n == 1 else 'tareas' }} {{ d.label|lower }}"></span>{% endfor %}</span>{% endif %}
+        </div>
+        <div class="cell-mono">{{ ot.progreso }}</div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not ots %}
+  <p class="empty-state">Todavía no hay ninguna OT interna{{ " de " ~ cliente.nombre if cliente }}.</p>
+  {% endif %}
+  <p class="empty-state" id="sin-resultados" hidden>Ninguna OT interna coincide con los filtros.</p>
+</div>
+
+<script>
+(function () {
+  var filas = Array.prototype.slice.call(document.querySelectorAll('.row-ot[data-fila]'));
+  var fq = document.getElementById('filtro-q');
+  var fCerradas = document.getElementById('filtro-cerradas');
+  var sinRes = document.getElementById('sin-resultados');
+  var resumen = document.getElementById('filtros-resumen');
+  function estado() { return document.querySelector('input[name="filtro_estado"]:checked').value; }
+  function filtrar() {
+    var q = (fq.value || '').trim().toLowerCase();
+    var est = estado();
+    var visibles = 0;
+    filas.forEach(function (f) {
+      var ok = true;
+      if (!fCerradas.checked && f.dataset.cerrada) ok = false;
+      if (est && f.dataset.estado !== est) ok = false;
+      if (q && (f.dataset.oN + ' ' + f.dataset.oTitulo).toLowerCase().indexOf(q) === -1) ok = false;
+      f.hidden = !ok;
+      if (ok) visibles++;
+    });
+    sinRes.hidden = visibles !== 0 || !filas.length;
+    resumen.textContent = visibles + ' de ' + filas.length;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#filtro-estado .segmented__opt'), function (opt) {
+    opt.addEventListener('click', function () {
+      setTimeout(function () {
+        Array.prototype.forEach.call(document.querySelectorAll('#filtro-estado .segmented__opt'), function (o) {
+          o.classList.toggle('is-active', o.querySelector('input').checked);
+        });
+        filtrar();
+      }, 0);
+    });
+  });
+  fq.addEventListener('input', filtrar);
+  fCerradas.addEventListener('change', filtrar);
+  filtrar();
+})();
+</script>

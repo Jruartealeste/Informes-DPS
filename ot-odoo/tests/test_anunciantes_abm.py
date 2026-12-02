@@ -1,5 +1,5 @@
 """Numeración de OT interna por anunciante y ABM de anunciantes (2026-10-14)."""
-from app.models import Cliente, ClienteAnunciante, OtInterna, ProductoAdvertys, Responsable, RolUsuario, Usuario
+from app.models import Cliente, OtInterna, Responsable, RolUsuario, Usuario
 
 
 def _hacer_admin(db_session):
@@ -98,40 +98,24 @@ def test_solo_admin_gestiona_anunciantes(client, db_session):
     assert client.get("/anunciantes").status_code == 200
 
 
-def test_alta_de_anunciante_con_anunciantes_de_advertys_y_numero_inicial(client, db_session):
+def test_alta_de_anunciante_con_numero_inicial(client, db_session):
     _hacer_admin(db_session)
-    db_session.add(ProductoAdvertys(id_advertys="9", nombre="Campañas", anunciante="FUNDACIÓN AURORA AUSTRAL"))
-    db_session.commit()
-    assert client.get("/anunciantes/sugeridos", params={"nombre": "FAA"}).json() == ["FUNDACIÓN AURORA AUSTRAL"]
-
-    r = client.post(
-        "/anunciantes",
-        data={"nombre": " FAA ", "numero_ot_inicial": "2033", "anunciantes": ["FUNDACIÓN AURORA AUSTRAL"]},
-        follow_redirects=False,
-    )
+    r = client.post("/anunciantes", data={"nombre": " FAA ", "numero_ot_inicial": "2033"}, follow_redirects=False)
     assert r.status_code == 303
     faa = db_session.query(Cliente).filter_by(nombre="FAA").one()
     assert faa.activo and faa.numero_ot_inicial == 2033
-    assert [a.anunciante for a in faa.anunciantes] == ["FUNDACIÓN AURORA AUSTRAL"]
     # nombre repetido
     assert client.post("/anunciantes", data={"nombre": "faa"}).status_code == 422
 
 
-def test_editar_anunciante_cambia_relacion_con_advertys(client, db_session):
+def test_editar_anunciante(client, db_session):
     _hacer_admin(db_session)
     fate = _cliente(db_session, "FATE")
-    db_session.add(ClienteAnunciante(cliente_id=fate.id, anunciante="FATE - MARKETING"))
-    db_session.commit()
-    r = client.post(
-        f"/anunciantes/{fate.id}",
-        data={"nombre": "FATE", "numero_ot_inicial": "", "anunciantes": ["FATE S.A.I.C.I.", "FATE - AGRICOLA"]},
-        follow_redirects=False,
-    )
+    r = client.post(f"/anunciantes/{fate.id}", data={"nombre": "FATE SA", "numero_ot_inicial": "10"}, follow_redirects=False)
     assert r.status_code == 303
     db_session.expire_all()
-    assert sorted(a.anunciante for a in db_session.get(Cliente, fate.id).anunciantes) == [
-        "FATE - AGRICOLA", "FATE S.A.I.C.I.",
-    ]
+    c = db_session.get(Cliente, fate.id)
+    assert (c.nombre, c.numero_ot_inicial) == ("FATE SA", 10)
 
 
 def test_anunciante_desactivado_queda_en_solo_lectura(client, db_session):

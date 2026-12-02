@@ -1,4 +1,4 @@
-"""Badges del sidebar (Tareas / OT internas) y el (N) del selector: cuentan lo
+"""Badges del sidebar (Tareas / Presupuestos) y el (N) del selector: cuentan lo
 que muestra cada listado con sus filtros por defecto, del anunciante activo, y
 dan lo mismo en todas las pantallas."""
 import re
@@ -9,9 +9,10 @@ from app.models import Cliente, EstadoFacturacion, EstadoTarea, OtInterna, Tarea
 
 
 def _badges(html: str) -> tuple[int, int]:
+    """(tareas visibles, tareas por presupuestar) del sidebar."""
     tareas = re.search(r'href="/tareas".*?sidebar__badge"[^>]*>(\d+)<', html, re.S)
-    ots = re.search(r'href="/ordenes-trabajo".*?sidebar__badge"[^>]*>(\d+)<', html, re.S)
-    return int(tareas.group(1)), int(ots.group(1))
+    presup = re.search(r'href="/presupuestos".*?sidebar__badge"[^>]*>(\d+)<', html, re.S)
+    return int(tareas.group(1)), int(presup.group(1))
 
 
 def _ot(db, cliente, numero, *tareas):
@@ -46,12 +47,12 @@ def datos(db_session):
 
 
 @pytest.mark.parametrize(
-    "url", ["/tareas", "/ordenes-trabajo", "/ordenes-trabajo/100", "/estimados", "/facturacion", "/vencimientos"]
+    "url", ["/tareas", "/ordenes-trabajo", "/ordenes-trabajo/100", "/presupuestos", "/vencimientos"]
 )
 def test_badges_iguales_en_todas_las_pantallas(client, datos, url):
     r = client.get(url)
     assert r.status_code == 200
-    assert _badges(r.text) == (3, 3)
+    assert _badges(r.text) == (3, 1)
 
 
 def test_selector_cuenta_tareas_visibles(client, datos):
@@ -63,4 +64,4 @@ def test_selector_cuenta_tareas_visibles(client, datos):
 def test_badges_siguen_al_anunciante_activo(client, datos):
     _, fate = datos
     client.cookies.set("cliente_id", str(fate.id))
-    assert _badges(client.get("/estimados").text) == (2, 1)
+    assert _badges(client.get("/presupuestos").text) == (2, 0)

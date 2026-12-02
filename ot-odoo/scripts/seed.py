@@ -14,7 +14,6 @@ import datetime as dt
 from app.db import SessionLocal
 from app.models import (
     Cliente,
-    ClienteAnunciante,
     EstadoFacturacion,
     EstadoOtInterna,
     EstadoTarea,
@@ -151,35 +150,17 @@ def main() -> None:
         db.query(OtInterna).delete()
         db.query(TipoTarea).delete()
         db.query(Responsable).delete()
-        db.query(ClienteAnunciante).delete()
         db.query(Cliente).delete()
         db.flush()
 
         cliente = Cliente(nombre="ALUAR")
         db.add(cliente)
         db.flush()
-        db.add(ClienteAnunciante(cliente_id=cliente.id, anunciante="ALUAR ALUMINIO ARGENTINO SOCIEDAD ANONIM"))
-        db.flush()
 
-        # Resto de los anunciantes activos en el sidebar (relevados en modo
-        # lectura contra la tabla "Clientes" de Advertys, 2026-09-25) --
-        # sin tareas propias todavía (no se migró ningún Sheet para ellos),
-        # solo para que el sidebar/dropdown de Anunciante tenga datos reales.
-        # Fundación Aurora Austral no tiene ningún Anunciante cargado en
-        # Advertys (confirmado, no está en la tabla maestra "Clientes").
-        OTROS_CLIENTES = {
-            "Fundación Aurora Austral": [],
-            "INFA": ["Infa S.A."],
-            "Consultatio": ["CONSULTATIO S.A."],
-            "Gihon": ["GIHON - LABORATORIOS QUIMICOS SRL"],
-            "INCAA": ["INCAA"],
-        }
-        for nombre, anunciantes in OTROS_CLIENTES.items():
-            otro_cliente = Cliente(nombre=nombre)
-            db.add(otro_cliente)
-            db.flush()
-            for anunciante in anunciantes:
-                db.add(ClienteAnunciante(cliente_id=otro_cliente.id, anunciante=anunciante))
+        # Resto de los anunciantes activos en el sidebar, sin tareas propias
+        # todavía: solo para que el selector de Anunciante tenga datos.
+        for nombre in ["Fundación Aurora Austral", "INFA", "Consultatio", "Gihon", "INCAA"]:
+            db.add(Cliente(nombre=nombre))
         db.flush()
 
         tipos_por_nombre = {}
@@ -221,7 +202,6 @@ def main() -> None:
                     cliente_id=cliente.id,
                     fecha_apertura=parse_fecha(grupo["ap"]),
                     estado=EstadoOtInterna.ABIERTA if abierta else EstadoOtInterna.CERRADA,
-                    numero_ot_advertys=grupo["dps"] or None,
                 )
                 db.add(ot_interna)
                 db.flush()

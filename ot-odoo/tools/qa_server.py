@@ -60,6 +60,12 @@ os.environ["SESSION_SECRET"] = "qa-local-secret-not-real"
 os.environ["AUTH_GOOGLE_CLIENT_ID"] = "qa-client-id"
 os.environ["AUTH_GOOGLE_CLIENT_SECRET"] = "qa-client-secret"
 os.environ["SYNC_TOKEN"] = "qa-local-sync-token-not-real"
+# Odoo de staging local (odoo/.env, no versionado): para probar "Enviar a Odoo".
+_odoo_env = OT_DIR.parent / "odoo" / ".env"
+if _odoo_env.exists():
+    for _l in _odoo_env.read_text(encoding="utf-8").splitlines():
+        if _l.startswith("ODOO_API_KEY="):
+            os.environ["ODOO_API_KEY"] = _l.split("=", 1)[1].strip()
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import Cliente, RolUsuario, Usuario  # noqa: E402

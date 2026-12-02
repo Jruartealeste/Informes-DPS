@@ -45,7 +45,6 @@ def _cargar_tareas(db: Session, cliente_id: int) -> list[Tarea]:
         .where(OtInterna.cliente_id == cliente_id)
         .options(
             joinedload(Tarea.ot_interna).joinedload(OtInterna.cliente),
-            joinedload(Tarea.estimado),
             selectinload(Tarea.tipos).joinedload(TareaTipoTarea.tipo_tarea),
             selectinload(Tarea.responsables).joinedload(TareaResponsable.responsable),
             selectinload(Tarea.mails),
@@ -125,8 +124,6 @@ _ORDEN_COLUMNAS = {
     "pedido": lambda t: t.fecha_pedido,
     "vence": lambda t: t.fecha_vencimiento,
     "ot": lambda t: (_num_o_texto(t.ot_interna.numero_interno if t.ot_interna else t.ot_ambigua) if (t.ot_interna or t.ot_ambigua) else None),
-    "dps": lambda t: (_num_o_texto(t.ot_interna.numero_ot_advertys) if t.ot_interna and t.ot_interna.numero_ot_advertys else None),
-    "estim": lambda t: (_num_o_texto(t.estimado.numero_estimado) if t.estimado and t.estimado.numero_estimado else None),
     "tipo": lambda t: ", ".join(sorted(tt.tipo_tarea.nombre for tt in t.tipos)).lower() or None,
     "detalle": lambda t: (t.detalle or "").lower() or None,
     "pidio": lambda t: (t.pedido_por or "").lower() or None,
@@ -287,9 +284,9 @@ def ot_catalogo_ctx(db: Session, cliente_id: int | None) -> dict:
     otros anunciantes existe cada número. `cliente_id` None = todas (tareas
     legado sin OT)."""
     propias, otros = [], {}
-    for numero, titulo, cid, cliente, dps in cache.ot_numeros(db):
+    for numero, titulo, cid, cliente in cache.ot_numeros(db):
         if cliente_id is None or cid == cliente_id:
-            propias.append((numero, titulo, dps))
+            propias.append((numero, titulo))
         else:
             otros.setdefault(numero, []).append(cliente)
     return {"todos_ot_numeros": propias, "ot_numeros_otros": otros}

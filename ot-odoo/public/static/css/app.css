@@ -850,10 +850,10 @@ button {
   font-size: 8px;
 }
 .table-head--agrupada {
-  grid-template-columns: 26px 56px 56px 52px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
+  grid-template-columns: 26px 56px 56px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
 }
 .table-head--plana {
-  grid-template-columns: 56px 56px 76px 72px 52px 120px minmax(128px, 1fr) 74px 112px 40px 52px 112px 124px;
+  grid-template-columns: 56px 56px 76px 120px minmax(128px, 1fr) 74px 112px 40px 52px 112px 124px;
 }
 
 .group {
@@ -980,7 +980,7 @@ button {
 
 .row-tarea {
   display: grid;
-  grid-template-columns: 26px 56px 56px 52px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
+  grid-template-columns: 26px 56px 56px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
   gap: 10px;
   align-items: center;
   font-size: 13px;
@@ -999,7 +999,7 @@ button {
 }
 
 .row-tarea--plana {
-  grid-template-columns: 56px 56px 76px 72px 52px 120px minmax(128px, 1fr) 74px 112px 40px 52px 112px 124px;
+  grid-template-columns: 56px 56px 76px 120px minmax(128px, 1fr) 74px 112px 40px 52px 112px 124px;
   border-top: none;
   border-bottom: 1px solid var(--line-soft);
 }
@@ -2025,7 +2025,7 @@ select.chip-fac {
 }
 .table-head--ot-list,
 .row-ot {
-  grid-template-columns: 34px 90px minmax(200px, 2fr) 100px minmax(150px, 1fr) 110px 90px;
+  grid-template-columns: 34px 90px minmax(200px, 2fr) 100px 110px 90px;
 }
 /* Semáforo de facturación: un punto por estado que tenga alguna tarea de la
    OT (el estado es de las tareas, la OT no tiene uno propio). Mismos
@@ -2399,7 +2399,7 @@ select.chip-fac {
 }
 .table-head--ot,
 .row-tarea--ot {
-  grid-template-columns: 56px 52px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
+  grid-template-columns: 56px 120px minmax(138px, 1fr) 74px 112px 40px 52px 112px 124px;
 }
 .row-tarea--ot {
   border-bottom: 1px solid var(--line-soft);
@@ -3188,7 +3188,7 @@ select.chip-fac {
 .table-head--anunciantes,
 .row-anunciante {
   display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(220px, 2fr) 90px 90px 110px 150px;
+  grid-template-columns: minmax(180px, 1fr) 90px 90px 110px 150px;
   gap: 10px;
   align-items: center;
 }
@@ -3559,3 +3559,32 @@ select.chip-fac {
 .msel__limpiar:hover {
   color: var(--text);
 }
+
+/* ---- Presupuestos (2026-12-02, copia ot-odoo) ---- */
+.presup__h2 { font-size: 15px; margin: 0 0 12px; }
+.presup-listas { margin-bottom: 16px; }
+.presup-grupo { margin-bottom: 12px; }
+.presup-grupo__ot { font-family: var(--font-mono, monospace); font-size: 12px; opacity: .7; margin-bottom: 4px; }
+.presup-tarea { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.presup-tarea__detalle { flex: 1; }
+.presup-tabla { width: 100%; border-collapse: collapse; }
+.presup-tabla th, .presup-tabla td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border, rgba(128,128,128,.25)); }
+.presup-num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.presup-form { display: flex; flex-direction: column; gap: 16px; }
+.presup-items__head, .presup-item { display: grid; grid-template-columns: minmax(260px, 1fr) 90px 150px 150px 80px; gap: 10px; align-items: start; }
+.presup-items__head { font-size: 12px; opacity: .7; padding-bottom: 6px; border-bottom: 1px solid var(--border, rgba(128,128,128,.25)); }
+.presup-item { padding: 10px 0; border-bottom: 1px solid var(--border, rgba(128,128,128,.15)); }
+.presup-item textarea, .presup-item input[type="text"], .presup-form select, .presup-form > label textarea, .presup-form > label input[type="text"] { width: 100%; box-sizing: border-box; }
+.presup-item__desc { display: flex; flex-direction: column; gap: 6px; }
+.presup-item__links { font-size: 12px; }
+.presup-num-in { text-align: right; }
+.presup-total { text-align: right; padding-top: 12px; }
+.presup-link { display: block; font-size: 12px; word-break: break-all; }
+.presup-error { color: var(--danger, #c0392b); font-size: 13px; }
+@media (max-width: 800px) { .presup-items__head { display: none; } .presup-item { grid-template-columns: 1fr 1fr; } .presup-item__desc { grid-column: 1 / -1; } }
+
+.presup-tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.presup-tab { padding: 10px 14px; font-size: 13px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 8px; align-items: center; }
+.presup-tab:hover { color: var(--text, inherit); }
+.presup-tab.is-active { color: var(--text, inherit); border-bottom-color: var(--accent); font-weight: 600; }
+.presup-tab__n { font-family: var(--mono); font-size: 11px; opacity: .7; }

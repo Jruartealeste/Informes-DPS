@@ -23,19 +23,22 @@ class Settings(BaseSettings):
     auth_google_client_id: str
     auth_google_client_secret: str
 
-    # Sync server-a-server desde Informes/ (ver "Relación con Informes/ y
-    # con Advertys" en CLAUDE.md, roadmap ítem 5) — bearer token fijo, no
-    # OAuth de usuario: no hay una persona logueada en ese flujo. Requerido
-    # sin default, mismo criterio que session_secret/auth_google_*: mejor
-    # que /api/sync/* no arranque a que acepte cualquier POST sin token.
-    sync_token: str
-
     # Envío de mail a responsables (Gmail API desde la cuenta de cada
     # usuario, ver "Mail a responsables" en CLAUDE.md). Clave Fernet con la
     # que se cifran los refresh tokens en `usuarios`; el OAuth client es el
     # mismo del login. Opcional para que el resto de la app funcione sin
     # esto: "Conectar Gmail" y el envío fallan con un error claro si falta.
     mail_token_enc_key: str | None = None
+
+    # Integración con Odoo (solo en la copia ot-odoo, 2026-12-02). La API
+    # JSON-2 de Odoo 19 se llama con una API key del usuario técnico. Sin
+    # key, los presupuestos se arman pero no se pueden enviar. Solo acepta
+    # Odoo en localhost (ver app/odoo_client.py).
+    odoo_url: str = "http://127.0.0.1:8069"
+    odoo_api_key: str | None = None
+    # default_code del producto genérico de Odoo con el que se arman las
+    # líneas de los presupuestos (lleva el IVA de venta).
+    odoo_producto_ref: str = "SRV-AGENCIA"
 
 
 settings = Settings()

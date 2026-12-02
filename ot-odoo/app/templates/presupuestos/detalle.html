@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block titulo %}Presupuesto P-{{ p.id }} · Presupuestos · Órdenes de trabajo{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header__row">
+    <div>
+      <a href="/presupuestos" class="ot-header__back">← Presupuestos</a>
+      <div class="page-header__kicker">{{ p.cliente.nombre }}</div>
+      <h1 class="page-header__title">Presupuesto P-{{ p.id }}
+        {% if p.estado.name == 'EN_ODOO' %}<span class="badge badge--estimado-generado">EN ODOO · {{ p.odoo_name }}</span>
+        {% else %}<span class="badge badge--estimado-borrador">BORRADOR</span>{% endif %}
+      </h1>
+    </div>
+  </div>
+</div>
+
+{% if error %}<p class="presup-error" role="alert">{{ error }}</p>{% endif %}
+
+{% if not editable %}
+<p class="form-nota form-nota--pageintro">
+  Enviado a Odoo el {{ p.enviado_en.strftime('%d/%m/%Y %H:%M') if p.enviado_en }} como <strong>{{ p.odoo_name }}</strong>.
+  Desde acá ya no se edita: los cambios se hacen en Odoo.
+  <a href="{{ odoo_url }}/odoo/action-sale.action_quotations_with_onboarding/{{ p.odoo_order_id }}" target="_blank" rel="noopener">Abrir en Odoo ↗</a>
+</p>
+{% endif %}
+
+<form method="post" action="/presupuestos/{{ p.id }}" class="card presup-form" id="form-detalle">
+  <label class="form-anunciante__campo">
+    <span class="card__field-label">Título (opcional)</span>
+    <input type="text" name="titulo" maxlength="200" value="{{ p.titulo or '' }}" placeholder="Ej. Producción video institucional noviembre"{{ '' if editable else ' readonly' }}>
+  </label>
+
+  {% if editable %}
+  {% if p.cliente.odoo_partner_id is none %}
+  <label class="form-anunciante__campo">
+    <span class="card__field-label">Cliente en Odoo <span class="field__req">*</span></span>
+    {% if aviso_odoo %}
+    <span class="presup-error">{{ aviso_odoo }}</span>
+    {% else %}
+    <select name="odoo_partner_id">
+      <option value="">Elegí el cliente de Odoo para {{ p.cliente.nombre }}…</option>
+      {% for c in clientes_odoo %}<option value="{{ c.id }}">{{ c.name }}{% if c.vat %} · {{ c.vat }}{% endif %}</option>{% endfor %}
+    </select>
+    <span class="form-nota">Se pregunta una sola vez: queda guardado para los próximos presupuestos de {{ p.cliente.nombre }}.</span>
+    {% endif %}
+  </label>
+  {% else %}
+  <input type="hidden" name="odoo_partner_id" value="">
+  {% endif %}
+  {% endif %}
+
+  <div class="presup-items">
+    <div class="presup-items__head">
+      <div>Descripción</div><div>Cantidad</div><div>Precio unit. (sin IVA)</div><div>Subtotal</div><div></div>
+    </div>
+    {% for it in p.items %}
+    <div class="presup-item">
+      <input type="hidden" name="item_id" value="{{ it.id }}">
+      <div class="presup-item__desc">
+        <textarea name="descripcion" rows="2" required{{ '' if editable else ' readonly' }}>{{ it.descripcion }}</textarea>
+        {% if it.tarea %}<span class="form-nota">Tarea de OT {{ it.tarea.ot_interna.numero_interno }}</span>{% endif %}
+        {% if editable %}
+        <textarea name="links" rows="2" class="presup-item__links" placeholder="Links a los trabajos (opcional), uno por línea">{{ it.links_trabajos or '' }}</textarea>
+        {% else %}
+        <input type="hidden" name="links" value="">
+        {% for l in links_de(it.links_trabajos) %}<a href="{{ l }}" target="_blank" rel="noopener" class="presup-link">{{ l }}</a>{% endfor %}
+        {% endif %}
+      </div>
+      <input type="text" name="cantidad" inputmode="decimal" class="presup-num-in" value="{{ ('%.2f'|format(it.cantidad)).replace('.', ',') }}"{{ '' if editable else ' readonly' }}>
+      <input type="text" name="precio" inputmode="decimal" class="presup-num-in" value="{{ ('%.2f'|format(it.precio_unitario)).replace('.', ',') }}"{{ '' if editable else ' readonly' }}>
+      <div class="presup-num">$ {{ ('{:,.2f}'.format(it.cantidad * it.precio_unitario)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</div>
+      <div>{% if editable %}<button type="submit" name="accion" value="quitar:{{ it.id }}" class="btn btn--small btn--peligro" formnovalidate title="Quitar ítem (la tarea vuelve a quedar disponible)">Quitar</button>{% endif %}</div>
+    </div>
+    {% endfor %}
+    <div class="presup-total">Total sin IVA: <strong>$ {{ ('{:,.2f}'.format(total)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</strong></div>
+  </div>
+
+  <label class="form-anunciante__campo">
+    <span class="card__field-label">Notas del presupuesto (opcional)</span>
+    <textarea name="notas" rows="3"{{ '' if editable else ' readonly' }}>{{ p.notas or '' }}</textarea>
+  </label>
+
+  {% if editable %}
+  <div class="form-acciones">
+    <button type="submit" name="accion" value="guardar" class="btn btn--small" formnovalidate>Guardar</button>
+    <button type="submit" name="accion" value="agregar" class="btn btn--small" formnovalidate>+ Agregar ítem</button>
+    <button type="submit" name="accion" value="enviar" class="btn btn--primary btn--small">Enviar a Odoo</button>
+  </div>
+  {% endif %}
+</form>
+
+{% if editable %}
+<form method="post" action="/presupuestos/{{ p.id }}/eliminar" onsubmit="return confirm('¿Eliminar este presupuesto? Las tareas vuelven a quedar disponibles.');">
+  <button type="submit" class="btn btn--small btn--peligro">Eliminar presupuesto</button>
+</form>
+{% endif %}
+
+{% endblock %}

@@ -1,5 +1,5 @@
 {% if t.estado_facturacion == "CERRADO" %}
-<span class="chip-fac chip-fac--fijo" data-valor="CERRADO" title="Cerrada por el agente de IA: el Estimado ya está facturado en Advertys">{{ t.estado_facturacion_label }}</span>
+<span class="chip-fac chip-fac--fijo" data-valor="CERRADO" title="Cerrada: ya está facturada">{{ t.estado_facturacion_label }}</span>
 {% else %}
 <div class="combo combo--select combo--chip" onclick="event.stopPropagation()">
   <button type="button" class="combo__display chip-fac" data-valor="{{ t.estado_facturacion }}">{{ t.estado_facturacion_label }}</button>

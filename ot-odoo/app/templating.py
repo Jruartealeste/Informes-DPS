@@ -11,13 +11,11 @@ from app.db import get_db
 from app.labels import FACTURACION_OCULTA_DEFAULT
 from app.models import (
     Cliente,
-    EstadoSolicitudAltaEstimado,
-    EstadoSolicitudAltaOt,
+    EstadoFacturacion,
     EstadoTarea,
     OtInterna,
+    PresupuestoItem,
     RolUsuario,
-    SolicitudAltaEstimado,
-    SolicitudAltaOt,
     Tarea,
     Usuario,
 )
@@ -82,34 +80,23 @@ def _contexto_clientes(request: Request) -> dict:
         # (solo lectura, desde la pantalla Anunciantes), aparece marcado.
         clientes_sidebar = [c for c in todos if c["activo"] or c["id"] == activo_id]
         actual = next((c for c in todos if c["id"] == activo_id), None)
-        # OT internas del listado por defecto: se ocultan las "cerradas" (con
-        # tareas y todas anuladas / CERRADO / NO CORRESPONDE, viewmodels.grupo_vm).
-        # Una OT sin tareas sí se ve.
-        tiene_tareas = select(Tarea.id).where(Tarea.ot_interna_id == OtInterna.id).exists()
-        tiene_visibles = select(Tarea.id).where(Tarea.ot_interna_id == OtInterna.id, _tarea_visible()).exists()
-        n_ots = db.scalar(
-            select(func.count())
-            .select_from(OtInterna)
-            .where(OtInterna.cliente_id == activo_id, or_(~tiene_tareas, tiene_visibles))
+        # Tareas listas para presupuestar (PARA FACTURAR, no anuladas y que no
+        # están ya en un presupuesto): lo accionable de la sección Presupuestos.
+        en_presupuesto = select(PresupuestoItem.tarea_id).where(PresupuestoItem.tarea_id.is_not(None))
+        n_presup = db.scalar(
+            select(func.count(Tarea.id))
+            .join(OtInterna, Tarea.ot_interna_id == OtInterna.id)
+            .where(
+                OtInterna.cliente_id == activo_id,
+                Tarea.estado_facturacion == EstadoFacturacion.PARA_FACTURAR,
+                or_(Tarea.estado_tarea.is_(None), Tarea.estado_tarea != EstadoTarea.ANULADA),
+                Tarea.id.not_in(en_presupuesto),
+            )
         ) if activo_id is not None else 0
         # AuthMiddleware ya leyó el rol de la base en este request.
         rol = getattr(request.state, "rol_usuario", None)
         if rol is None:
             rol = db.scalar(select(Usuario.rol).where(Usuario.id == (request.session.get("user_id") or 0)))
-        # Pedidos de alta de OT esperando crearse en Advertys (skill
-        # procesar-solicitudes-ot): marca de alerta en "OT internas" desde
-        # cualquier pantalla. Una query de conteo más por página.
-        n_altas_ot = db.scalar(
-            select(func.count())
-            .select_from(SolicitudAltaOt)
-            .where(SolicitudAltaOt.estado == EstadoSolicitudAltaOt.PENDIENTE)
-        ) or 0
-        # Idem para pedidos de alta de Estimado (skill procesar-solicitudes-estimado).
-        n_altas_estimado = db.scalar(
-            select(func.count())
-            .select_from(SolicitudAltaEstimado)
-            .where(SolicitudAltaEstimado.estado == EstadoSolicitudAltaEstimado.PENDIENTE)
-        ) or 0
         # Vencimientos de TODOS los anunciantes activos: el aviso se ve desde
         # cualquier pantalla, esté el anunciante que esté seleccionado.
         venc = vencimientos.resumen(vencimientos.consultar(db))
@@ -121,11 +108,9 @@ def _contexto_clientes(request: Request) -> dict:
             "venc_otros": venc_otros,
             "venc_otros_total": sum(c["n"] for c in venc_otros),
             "venc_por_cliente": venc_por_cliente,
-            "n_altas_ot_pendientes": n_altas_ot,
-            "n_altas_estimado_pendientes": n_altas_estimado,
             "clientes_sidebar": clientes_sidebar,
             "sidebar_n_tareas": actual["n_tareas"] if actual else 0,
-            "sidebar_n_ots": n_ots or 0,
+            "sidebar_n_presup": n_presup or 0,
             "cliente_activo_id": activo_id,
             "cliente_solo_lectura": bool(actual and not actual["activo"]),
             "es_admin": rol == RolUsuario.ADMIN,

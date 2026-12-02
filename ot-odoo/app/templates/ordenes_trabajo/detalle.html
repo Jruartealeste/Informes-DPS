@@ -3,7 +3,7 @@
 {% block content %}
 
 <div class="ot-header">
-  <a href="/ordenes-trabajo" class="ot-header__back">← OT internas</a>
+  <a href="/presupuestos?vista=ots" class="ot-header__back">← OT internas</a>
   <div class="ot-header__title-row">
     <h1 class="ot-header__title">OT {{ ot.n }}</h1>
     <span class="badge {{ 'badge--ot-abierta' if ot.ot_estado == 'ABIERTA' else 'badge--ot-cerrada' }}">{{ ot.ot_estado }}</span>
@@ -22,7 +22,6 @@
       <div>
         <div class="card__field-label">Cliente</div>
         <div class="card__field-value">{{ cliente }}</div>
-        {% if anunciante %}<div class="card__field-sub">Anunciante Advertys: {{ anunciante }}</div>{% endif %}
       </div>
     </div>
 
@@ -35,37 +34,6 @@
       <button type="submit" class="btn btn--small">{{ 'Guardar título' if ot.titulo else 'Cargar título' }}</button>
     </form>
 
-    <div class="card__sep"></div>
-
-    <div class="card__eyebrow">OT de sistema (Advertys)</div>
-
-    {% if ot.dps %}
-    <div class="ot-sistema__con">
-      <span class="ot-sistema__numero">{{ ot.dps }}</span>
-      <span class="badge--sincronizada">SINCRONIZADA</span>
-      {% if ot.hermanas %}
-      <div class="ot-sistema__hermanas">compartida con {{ ot.hermanas | length }} OT interna{{ 's' if ot.hermanas | length != 1 }} más ({{ ot.hermanas | join(', ') }})</div>
-      {% endif %}
-    </div>
-    <form class="ot-sistema__form" method="post" action="/ordenes-trabajo/{{ ot.n }}/reasignar">
-      <input type="text" name="numero_ot_advertys" value="{{ ot.dps }}" placeholder="Número de OT de sistema">
-      <button type="submit" class="btn btn--small">Reasignar OT de sistema</button>
-    </form>
-    <a href="/estimados/nuevo?ot_advertys={{ ot.dps }}" class="btn btn--small ot-sistema__estimado-btn">Armar Estimado</a>
-    {% else %}
-    <div class="ot-sistema__sin">
-      <p class="ot-sistema__sin-titulo">Todavía no tiene OT de sistema</p>
-      <p class="ot-sistema__sin-nota">
-        "Generar OT en Advertys" y "Agrupar con otras OT" todavía no están disponibles — pendiente el
-        relevamiento de solo lectura del formulario "Nueva OT" en Advertys (roadmap ítem 1). Mientras tanto se
-        puede cargar el número a mano si ya se generó por otro medio.
-      </p>
-      <form class="ot-sistema__form" method="post" action="/ordenes-trabajo/{{ ot.n }}/reasignar">
-        <input type="text" name="numero_ot_advertys" placeholder="Número de OT de sistema">
-        <button type="submit" class="btn btn--small">Guardar</button>
-      </form>
-    </div>
-    {% endif %}
   </div>
 
   <div class="card card--facturacion">
@@ -86,13 +54,12 @@
   <div class="card card--tareas table-scroll">
     <div class="table-card table-card--ot">
       <div class="table-head table-head--ot">
-        <div>Pedido</div><div>Estim.</div><div>Tipo</div><div>Detalle</div><div>Pidió</div>
+        <div>Pedido</div><div>Tipo</div><div>Detalle</div><div>Pidió</div>
         <div>Resp.</div><div>Drive</div><div>Presup</div><div>Estado</div><div>Facturación</div>
       </div>
       {% for t in ot.tareas %}
       <div class="row-tarea row-tarea--ot" hx-get="/tareas/{{ t.id }}" hx-target="#drawer-root" hx-swap="innerHTML">
         <div class="cell-mono">{{ t.fecha_pedido }}</div>
-        <div class="cell-dps">{{ t.estimado_numero or "—" }}</div>
         <div class="cell-muted">{{ t.tipos_label }}</div>
         <div class="cell-detalle">{{ t.detalle }}</div>
         <div class="cell-muted">{{ t.pedido_por }}</div>

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block titulo %}Presupuestos · Órdenes de trabajo{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header__row">
+    <div>
+      <div class="page-header__kicker">{{ cliente.nombre if cliente else '' }} · {{ n_tareas }} tarea{{ 's' if n_tareas != 1 }} lista{{ 's' if n_tareas != 1 }} para presupuestar</div>
+      <h1 class="page-header__title">Presupuestos</h1>
+    </div>
+  </div>
+</div>
+
+<nav class="presup-tabs" aria-label="Vistas de Presupuestos">
+  <a href="/presupuestos" class="presup-tab{{ ' is-active' if vista == 'por-presupuestar' }}"{% if vista == 'por-presupuestar' %} aria-current="page"{% endif %}>
+    Por presupuestar <span class="presup-tab__n">{{ n_tareas }}</span>
+  </a>
+  <a href="/presupuestos?vista=presupuestos" class="presup-tab{{ ' is-active' if vista == 'presupuestos' }}"{% if vista == 'presupuestos' %} aria-current="page"{% endif %}>
+    Presupuestos <span class="presup-tab__n">{{ presupuestos | length }}</span>
+  </a>
+  <a href="/presupuestos?vista=ots" class="presup-tab{{ ' is-active' if vista == 'ots' }}"{% if vista == 'ots' %} aria-current="page"{% endif %}>
+    Todas las OT{% if n_ots is not none %} <span class="presup-tab__n">{{ n_ots }}</span>{% endif %}
+  </a>
+</nav>
+
+{% if vista == 'por-presupuestar' %}
+
+<p class="form-nota form-nota--pageintro">
+  Tildá las tareas que van en el mismo presupuesto (tienen que estar en PARA FACTURAR). Después cargás los ítems con
+  su precio y, si querés, los links a los trabajos, y lo enviás a Odoo.
+</p>
+
+<form method="post" action="/presupuestos" class="card presup-listas" id="form-presupuesto">
+  {% for g in grupos %}
+  <div class="presup-grupo">
+    <div class="presup-grupo__ot"><a href="/ordenes-trabajo/{{ g.ot.numero_interno }}">OT {{ g.ot.numero_interno }}</a>{% if g.ot.titulo %} · {{ g.ot.titulo }}{% endif %}</div>
+    {% for t in g.tareas %}
+    <label class="presup-tarea">
+      <input type="checkbox" name="tarea_id" value="{{ t.id }}">
+      <span class="presup-tarea__detalle">{{ t.detalle }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty-state">No hay tareas en PARA FACTURAR sin presupuestar para este anunciante.</p>
+  {% endfor %}
+  {% if grupos %}
+  <div class="form-acciones">
+    <button type="submit" class="btn btn--primary btn--small" id="btn-armar" disabled>Armar presupuesto</button>
+    <span class="form-nota" id="presup-contador">Ninguna tarea tildada.</span>
+  </div>
+  {% endif %}
+</form>
+
+<script>
+(function () {
+  var form = document.getElementById('form-presupuesto');
+  if (!form) return;
+  var btn = document.getElementById('btn-armar');
+  var cont = document.getElementById('presup-contador');
+  function actualizar() {
+    var n = form.querySelectorAll('input[name=tarea_id]:checked').length;
+    if (btn) btn.disabled = n === 0;
+    if (cont) cont.textContent = n === 0 ? 'Ninguna tarea tildada.' : n + ' tarea' + (n === 1 ? '' : 's') + ' tildada' + (n === 1 ? '' : 's') + '.';
+  }
+  form.addEventListener('change', actualizar);
+  actualizar();
+})();
+</script>
+
+{% elif vista == 'presupuestos' %}
+
+<div class="card presup-listas">
+  {% if presupuestos %}
+  <table class="presup-tabla">
+    <thead><tr><th>#</th><th>Título</th><th>Ítems</th><th class="presup-num">Total sin IVA</th><th>Estado</th></tr></thead>
+    <tbody>
+      {% for r in presupuestos %}
+      <tr>
+        <td><a href="/presupuestos/{{ r.p.id }}">P-{{ r.p.id }}</a></td>
+        <td>{{ r.p.titulo or '—' }}</td>
+        <td>{{ r.p.items|length }}</td>
+        <td class="presup-num">$ {{ ('{:,.2f}'.format(r.total)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</td>
+        <td>
+          {% if r.p.estado.name == 'EN_ODOO' %}<span class="badge badge--estimado-generado">EN ODOO · {{ r.p.odoo_name }}</span>
+          {% else %}<span class="badge badge--estimado-borrador">BORRADOR</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">Todavía no armaste ningún presupuesto.</p>
+  {% endif %}
+</div>
+
+{% else %}
+
+{% include "presupuestos/_ots.html" %}
+
+{% endif %}
+
+{% endblock %}

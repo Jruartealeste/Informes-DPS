@@ -11,12 +11,10 @@ from app.timing import ServerTimingMiddleware
 from app.routers import (
     auth_routes,
     clientes,
-    estimados,
-    facturacion,
+    presupuestos,
     mail,
     ordenes_trabajo,
     responsables,
-    sync,
     tareas,
     usuarios,
     vencimientos,
@@ -65,6 +63,4 @@ app.include_router(ordenes_trabajo.router)
 app.include_router(ordenes_trabajo.router_paginas)
 app.include_router(responsables.router)
 app.include_router(mail.router)
-app.include_router(estimados.router)
-app.include_router(facturacion.router)
-app.include_router(sync.router)
+app.include_router(presupuestos.router)

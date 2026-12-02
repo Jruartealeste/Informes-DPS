@@ -21,11 +21,11 @@ def cliente_activo(request: Request, db: Session) -> Cliente | None:
 
 
 # Métodos que cambian datos. Un anunciante desactivado queda en solo lectura:
-# ningún cambio (tareas, OT, estimados, mails...) mientras sea el del sidebar.
+# ningún cambio (tareas, OT, presupuestos, mails...) mientras sea el del sidebar.
 _METODOS_ESCRITURA = {"POST", "PUT", "PATCH", "DELETE"}
 # /anunciantes y /clientes son la gestión de anunciantes (reactivar incluido);
 # /auth, /api/sync y /usuarios no dependen del anunciante elegido.
-_PREFIJOS_LIBRES = ("/auth", "/api/sync", "/anunciantes", "/clientes", "/usuarios", "/static")
+_PREFIJOS_LIBRES = ("/auth", "/anunciantes", "/clientes", "/usuarios", "/static")
 
 
 class SoloLecturaMiddleware:

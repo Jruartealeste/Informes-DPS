@@ -5,14 +5,9 @@ from fastapi import HTTPException
 
 from app.labels import ESTADO_LABELS, ESTADOS_FACTURADOS, FACTURACION_LABELS, FACTURACION_OCULTA_DEFAULT, TIPO_TAREA_LABELS
 from app.models import (
-    Estimado,
     EstadoFacturacion,
-    EstadoSolicitudAltaEstimado,
-    EstadoSolicitudAltaOt,
     EstadoTarea,
     OtInterna,
-    SolicitudAltaEstimado,
-    SolicitudAltaOt,
     Tarea,
 )
 
@@ -38,7 +33,7 @@ def parsear_facturacion_manual(valor: str, actual: EstadoFacturacion | None = No
     if estado == cerrado and actual != cerrado:
         raise HTTPException(403, "CERRADO lo fija el agente de IA según Advertys; no se puede elegir a mano.")
     if actual == cerrado and estado != cerrado:
-        raise HTTPException(403, "La tarea está CERRADA por el agente de IA (Estimado facturado en Advertys); no se puede cambiar a mano.")
+        raise HTTPException(403, "La tarea está CERRADA por el agente de IA (ya facturada); no se puede cambiar a mano.")
     return estado
 
 
@@ -55,13 +50,11 @@ def motivo_no_anulable(t: Tarea) -> str | None:
     if t.estado_tarea == EstadoTarea.ANULADA:
         return "Ya anulada"
     if t.estado_facturacion == EstadoFacturacion.CERRADO:
-        return "Cerrada (facturada en Advertys): no se puede anular"
+        return "Cerrada (ya facturada): no se puede anular"
     if t.estado_facturacion == EstadoFacturacion.FACTURADO:
         return "Facturada: no se puede anular"
     if t.estado_facturacion == EstadoFacturacion.PARA_FACTURAR:
         return "Para facturar: no se puede anular"
-    if t.estimado_id is not None:
-        return "Está en un Estimado: quitala del Estimado antes de anularla"
     return None
 
 
@@ -199,8 +192,6 @@ def tarea_vm(t: Tarea) -> dict:
         "ot_ambigua": t.ot_ambigua,
         "detalle": t.detalle,
         "otN": grupo_key(t),
-        "ot_dps": t.ot_interna.numero_ot_advertys if t.ot_interna else None,
-        "estimado_numero": t.estimado.numero_estimado if t.estimado else None,
         "ot_numero_form": t.ot_interna.numero_interno if t.ot_interna else (t.ot_ambigua or ""),
         "ot_cliente": t.ot_interna.cliente.nombre if t.ot_interna else "ALUAR",
         "ot_titulo": t.ot_interna.titulo if t.ot_interna else None,
@@ -228,8 +219,6 @@ def grupo_vm(key: str, tareas_orm: list[Tarea]) -> dict:
         "amb": amb,
         "titulo": ot.titulo if ot else None,
         "cliente_id": ot.cliente_id if ot else None,
-        "dps": ot.numero_ot_advertys if ot else None,
-        "dps_label": f"OT sistema {ot.numero_ot_advertys}" if ot and ot.numero_ot_advertys else "sin OT de sistema",
         "ot_estado": ot.estado.value if ot else None,
         "apertura_label": (
             "abierta el " + ot.fecha_apertura.strftime("%d/%m")
@@ -266,8 +255,6 @@ def ot_interna_vm(ot: OtInterna) -> dict:
             "amb": False,
             "titulo": ot.titulo,
             "cliente_id": ot.cliente_id,
-            "dps": ot.numero_ot_advertys,
-            "dps_label": f"OT sistema {ot.numero_ot_advertys}" if ot.numero_ot_advertys else "sin OT de sistema",
             "ot_estado": ot.estado.value,
             "apertura_label": (
                 "abierta el " + ot.fecha_apertura.strftime("%d/%m")
@@ -283,81 +270,6 @@ def ot_interna_vm(ot: OtInterna) -> dict:
             "semaforo_fac": [],
         }
     return grupo_vm(ot.numero_interno, ot.tareas)
-
-
-def _arg_shell(valor: str) -> str:
-    """Entre comillas simples, que no expanden `$var`, backticks ni `$(...)` ni en
-    PowerShell ni en bash; una comilla simple interna se duplica (PowerShell). Los
-    saltos de línea se pasan a espacios para que el comando siga siendo una línea."""
-    limpio = " ".join(valor.split())
-    return "'" + limpio.replace("'", "''") + "'"
-
-
-def _comando_crear_ot(s: SolicitudAltaOt) -> str:
-    """Línea lista para copiar y correr a mano desde `informes/` (ver
-    workflow `crear_ot.md`) -- esta app nunca ejecuta el script ella
-    misma. Los textos son libres (los carga el equipo), así que se escapan."""
-    partes = [
-        "python -m modules.ordenes_trabajo.crear_ot",
-        _arg_shell(s.anunciante),
-        _arg_shell(s.resumen),
-        _arg_shell(s.producto),
-        _arg_shell(s.centro_costo),
-    ]
-    if s.equipo:
-        partes.append(f"--equipo {_arg_shell(s.equipo)}")
-    return " ".join(partes)
-
-
-def solicitud_alta_vm(s: SolicitudAltaOt) -> dict:
-    return {
-        "id": s.id,
-        "anunciante": s.anunciante,
-        "resumen": s.resumen,
-        "producto": s.producto,
-        "centro_costo": s.centro_costo,
-        "equipo": s.equipo,
-        "estado": s.estado.name,
-        "es_pendiente": s.estado == EstadoSolicitudAltaOt.PENDIENTE,
-        "numero_ot_advertys": s.numero_ot_advertys,
-        "comando": _comando_crear_ot(s),
-        "ots": [ot.numero_interno for ot in s.ots],
-        "creado_en": s.creado_en.strftime("%d/%m/%Y %H:%M"),
-    }
-
-
-def _comando_crear_estimado(s: SolicitudAltaEstimado, estimado: Estimado) -> str:
-    """Línea lista para copiar y correr a mano desde `informes/` -- esta app
-    nunca ejecuta `crear_estimado.py` ella misma (mismo criterio que
-    `_comando_crear_ot`). OT de sistema y título no viajan en la solicitud:
-    ya viven en el `Estimado` local que referencia."""
-    partes = [
-        "python -m modules.estimados_costos.crear_estimado",
-        _arg_shell(estimado.numero_ot_advertys),
-        _arg_shell(estimado.titulo),
-    ]
-    if s.fecha_solicitada:
-        partes.append(f"--fecha-solicitada {_arg_shell(s.fecha_solicitada)}")
-    if s.fecha_analisis:
-        partes.append(f"--fecha-analisis {_arg_shell(s.fecha_analisis)}")
-    return " ".join(partes)
-
-
-def solicitud_alta_estimado_vm(s: SolicitudAltaEstimado) -> dict:
-    estimado = s.estimados[0] if s.estimados else None
-    return {
-        "id": s.id,
-        "estimado_id": estimado.id if estimado else None,
-        "estimado_titulo": estimado.titulo if estimado else "—",
-        "numero_ot_advertys": estimado.numero_ot_advertys if estimado else "—",
-        "numero_estimado": estimado.numero_estimado if estimado else None,
-        "fecha_solicitada": s.fecha_solicitada,
-        "fecha_analisis": s.fecha_analisis,
-        "estado": s.estado.name,
-        "es_pendiente": s.estado == EstadoSolicitudAltaEstimado.PENDIENTE,
-        "comando": _comando_crear_estimado(s, estimado) if estimado else "",
-        "creado_en": s.creado_en.strftime("%d/%m/%Y %H:%M"),
-    }
 
 
 def desglose_facturacion_vm(tareas: list[Tarea]) -> list[dict]:

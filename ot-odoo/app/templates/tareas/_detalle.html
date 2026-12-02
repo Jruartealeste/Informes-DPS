@@ -21,11 +21,11 @@
       <div class="drawer__body">
         <div class="field">
           <div class="field__label">OT interna <span class="field__req">*</span></div>
-          {% with ot_numero = det.ot_numero_form if det else (p.ot_numero if p else ''), ot_bloqueada = det.ot_bloqueada if det else False, ot_cliente = det.ot_cliente if det else '', ot_titulo = det.ot_titulo if det else '', ot_dps = det.ot_dps if det else '', ot_generada = p.ot_generada if p else '', ot_primera = p.ot_primera if p else False %}
+          {% with ot_numero = det.ot_numero_form if det else (p.ot_numero if p else ''), ot_bloqueada = det.ot_bloqueada if det else False, ot_cliente = det.ot_cliente if det else '', ot_titulo = det.ot_titulo if det else '', ot_generada = p.ot_generada if p else '', ot_primera = p.ot_primera if p else False %}
           {% include "tareas/_campo_ot.html" %}
           {% endwith %}
           <datalist id="ot-catalogo">
-            {% for n, titulo, dps in todos_ot_numeros %}<option value="{{ n }}" label="{{ titulo or '' }}"{% if dps %} data-dps="{{ dps }}"{% endif %}>{% endfor %}
+            {% for n, titulo in todos_ot_numeros %}<option value="{{ n }}" label="{{ titulo or '' }}">{% endfor %}
           </datalist>
           <script type="application/json" id="ot-numeros-otros">{{ ot_numeros_otros | default({}) | tojson }}</script>
           {% if det and det.ot_ambigua %}
@@ -103,7 +103,7 @@
             {% if facturacion_actual == "CERRADO" %}
             <input type="hidden" name="estado_facturacion" value="CERRADO">
             <div><span class="chip-fac chip-fac--fijo" data-valor="CERRADO">{{ ns_fac.label }}</span></div>
-            <div class="field-hint">Cerrada por el agente de IA: el Estimado ya está facturado en Advertys.</div>
+            <div class="field-hint">Cerrada: ya está facturada.</div>
             {% else %}
             <div class="combo combo--select">
               <button type="button" class="combo__display">{{ ns_fac.label }}</button>
@@ -158,7 +158,7 @@
           <div class="factura-block__label">Número de factura
           <span class="info-tip">
             <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
-            <span class="info-tip__panel" role="note">Se completa en Fase 2, cuando Advertys devuelve el CAE.</span>
+            <span class="info-tip__panel" role="note">Se completa cuando se factura en Odoo.</span>
           </span></div>
         </div>
 

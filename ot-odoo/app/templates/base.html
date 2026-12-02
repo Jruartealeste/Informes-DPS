@@ -30,7 +30,6 @@
         <button type="button" class="sidebar__menu" id="toggle-menu" aria-label="Abrir menú" aria-expanded="false" aria-controls="sidebar">
           <svg class="sidebar__menu-abrir" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="7" y2="7"></line><line x1="4" x2="20" y1="12" y2="12"></line><line x1="4" x2="20" y1="17" y2="17"></line></svg>
           <svg class="sidebar__menu-cerrar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="18" y1="6" y2="18"></line><line x1="18" x2="6" y1="6" y2="18"></line></svg>
-          {% if n_altas_ot_pendientes or n_altas_estimado_pendientes %}<span class="sidebar__menu-alerta" aria-hidden="true"></span>{% endif %}
         </button>
       </div>
 
@@ -68,31 +67,15 @@
             <span class="sidebar__item-label">Tareas</span>
             <span class="sidebar__badge" title="Tareas visibles con los filtros por defecto (sin anuladas ni cerradas)">{{ sidebar_n_tareas | default(0) }}</span>
           </a>
-          <a href="/ordenes-trabajo" class="sidebar__item {{ 'is-active' if seccion_activa == 'ordenes_trabajo' else '' }}" title="OT internas">
+          <a href="/presupuestos" class="sidebar__item {{ 'is-active' if seccion_activa in ('presupuestos', 'ordenes_trabajo') else '' }}" title="Presupuestos y OT internas">
             <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="4" x2="20" y1="9" y2="9"></line>
-              <line x1="4" x2="20" y1="15" y2="15"></line>
-              <line x1="10" x2="8" y1="3" y2="21"></line>
-              <line x1="16" x2="14" y1="3" y2="21"></line>
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="8" x2="16" y1="13" y2="13"></line>
+              <line x1="8" x2="16" y1="17" y2="17"></line>
             </svg>
-            <span class="sidebar__item-label">OT internas</span>
-            {% if n_altas_ot_pendientes %}<span class="sidebar__alerta" role="status" aria-label="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys" title="{{ n_altas_ot_pendientes }} pedido{{ 's' if n_altas_ot_pendientes > 1 }} de alta esperando Advertys">{{ n_altas_ot_pendientes }}</span>{% endif %}
-            <span class="sidebar__badge" title="OT internas sin contar las anuladas y cerradas">{{ sidebar_n_ots | default(0) }}</span>
-          </a>
-          <a href="/estimados" class="sidebar__item {{ 'is-active' if seccion_activa == 'estimados' else '' }}" title="Estimados">
-            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 11l3 3L22 4"></path>
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-            </svg>
-            <span class="sidebar__item-label">Estimados</span>
-            {% if n_altas_estimado_pendientes %}<span class="sidebar__alerta" role="status" aria-label="{{ n_altas_estimado_pendientes }} pedido{{ 's' if n_altas_estimado_pendientes > 1 }} de alta esperando Advertys" title="{{ n_altas_estimado_pendientes }} pedido{{ 's' if n_altas_estimado_pendientes > 1 }} de alta esperando Advertys">{{ n_altas_estimado_pendientes }}</span>{% endif %}
-          </a>
-          <a href="/facturacion" class="sidebar__item {{ 'is-active' if seccion_activa == 'facturacion' else '' }}" title="Facturación">
-            <svg class="sidebar__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="12" x2="12" y1="2" y2="22"></line>
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
-            </svg>
-            <span class="sidebar__item-label">Facturación</span>
+            <span class="sidebar__item-label">Presupuestos</span>
+            <span class="sidebar__badge" title="Tareas listas para presupuestar (PARA FACTURAR, sin presupuesto)">{{ sidebar_n_presup | default(0) }}</span>
           </a>
           {% if es_admin %}
           <a href="/anunciantes" class="sidebar__item {{ 'is-active' if seccion_activa == 'anunciantes' else '' }}" title="Anunciantes (alta y baja)">
@@ -325,7 +308,7 @@
       var dl = document.getElementById('ot-catalogo');
       // label = título de la OT (puede faltar en OT viejas); se busca por los dos.
       return dl ? Array.prototype.map.call(dl.options, function (o) {
-        return { valor: o.value, titulo: o.getAttribute('label') || '', dps: o.getAttribute('data-dps') || '' };
+        return { valor: o.value, titulo: o.getAttribute('label') || '' };
       }) : [];
     }
 
@@ -380,7 +363,6 @@
       var valor = input.value.trim();
       if (/^[0-9]+$/.test(valor)) valor = String(parseInt(valor, 10));
       avisarNumeroRepetido(campo, valor);
-      mostrarOtSistema(campo, valor);
       var titulo = campo.querySelector('.field-ot__titulo-input');
       if (!titulo) return;
       var propias = opcionesCatalogo().map(function (o) { return o.valor; });
@@ -403,15 +385,6 @@
             : 'Número mayor al sugerido: la numeración va a seguir desde ' + (parseInt(valor, 10) + 1) + '.';
         }
       }
-    }
-
-    // La tarea hereda la OT de sistema de la OT interna elegida.
-    function mostrarOtSistema(campo, numero) {
-      var hint = campo.querySelector('.field-ot__dps-hint');
-      if (!hint) return;
-      var ot = opcionesCatalogo().filter(function (o) { return o.valor === numero; })[0];
-      hint.hidden = !(ot && ot.dps);
-      if (ot && ot.dps) hint.textContent = 'OT sistema ' + ot.dps;
     }
 
     // Cada anunciante numera por su cuenta: si el número no es una OT de este
