@@ -128,6 +128,78 @@ docker compose down -v          # borrar TODO (base incluida)
 - Postgres no expone puerto al host; Odoo solo escucha en `127.0.0.1`.
 - Datos de la empresa (CUIT, responsabilidad frente a ARCA) quedan
   **a completar a mano** en Ajustes → Compañías.
+- **Datos de prueba** (2026-12-01): `python tools/cargar_datos_staging.py`
+  (idempotente, solo localhost, por la API JSON-2). Lee
+  `informes/advertys.db` en solo lectura y carga: clientes 2026 con CUIT
+  real, los proveedores más usados en OC de producción con **CUIT
+  FICTICIO** (prefijo 99, dígito verificador válido; responsabilidad
+  supuesta: sociedades RI, personas Monotributo — marcados en Referencia
+  `ADV-PROV …` y en notas), rubros de producción como productos de
+  servicio, plan analítico "Órdenes de Trabajo" (una cuenta por OT abierta,
+  código = número de OT) y las últimas 5 OC de producción en borrador,
+  imputadas a su OT. Activa "Contabilidad analítica" en Ajustes (sin eso
+  la API da 403 en `account.analytic.plan`).
+- **API key**: `ODOO_API_KEY` en `odoo/.env`, del usuario admin, scope
+  `rpc`, vence a los 90 días (2027-03-01). Para la integración real, crear
+  un usuario técnico con permisos mínimos y su propia key.
+- **Circuito de compras probado (2026-12-01), por API, cierra de punta a
+  punta:** OC → `button_confirm` → `action_create_invoice` (Factura A
+  elegida sola por ser proveedor RI) → número de documento + fecha →
+  `action_post` → `account.payment` con `to_pay_move_line_ids` (orden de
+  pago de `account_payment_pro`) → `action_post`. Ejemplos en la base:
+  RABBIONE (FA-A 00003-00001842, $ 72.140,20, OP-X 0001-00000001, sin
+  retención por estar bajo el mínimo no sujeto) y DC Power SRL
+  (FA-A 00002-00000517, $ 605.000,00, OP-X 0001-00000002, retención
+  Ganancias $ 8.656,60 = 2% × (500.000 − 67.170), certificado
+  2026-00000001). El gasto queda imputado a la cuenta analítica de la OT.
+- **Retenciones (cómo funcionan en ADHOC):** salen de una posición fiscal
+  con `l10n_ar_tax_ids` tipo `withholding`; la del pago se elige por la
+  responsabilidad AFIP del proveedor (`l10n_ar_afip_responsibility_type_ids`
+  — sin eso no se autoaplica). Por API los onchange no corren: hay que
+  re-escribir `partner_id` para que calcule y fijar `amount` = a pagar −
+  retenciones. Cada pago crea la línea de retención aunque dé $ 0.
+- **Pendientes de configuración detectados en la prueba:**
+  - Régimen de Ganancias por concepto (78 bienes, 94 servicios, 116
+    honorarios, etc.): hoy todo cae en 94. Se configura por proveedor
+    (`l10n_ar.partner.tax`) o con más posiciones fiscales.
+  - **Aleste es agente de retención solo de Ganancias** (confirmado por
+    Javier 2026-12-01): en los pagos a proveedores no se configuran
+    retenciones de IVA ni de IIBB. Las retenciones de IIBB/IVA/SUSS que
+    trae el plan son las que nos practican los clientes al cobrar (van en
+    los recibos, no en las órdenes de pago).
+  - Cuenta de gasto: las compras caen en "Purchase of merchandise";
+    definir cuentas de costo de servicios por categoría de producto.
+  - El plan de cuentas quedó en inglés pese a la base en es_AR — cargar
+    traducciones de l10n_ar.
+  - CUIT de la compañía sin cargar (no bloqueó facturas de compra ni pagos;
+    sí va a bloquear factura electrónica de venta).
 - Próximo paso tras levantar: probar a mano proveedor → OC → factura de
   compra → orden de pago con retenciones (punto 6 del research). Si el
   circuito no cierra, no seguir con la integración.
+
+## Presupuestos desde la app OT (2026-12-02)
+
+- Módulo propio **`addons/aleste_presupuesto`** (depende de `sale`, instalado
+  por `tools/instalar.sh`): agrega `sale.order.aleste_ref` (ID del presupuesto
+  en la app, **único**, para reintentos sin duplicar) y
+  `sale.order.line.aleste_links_trabajos` (links a los trabajos, uno por
+  línea; se ven en la lista de líneas y salen **clickeables en el PDF** del
+  presupuesto, heredando `sale.report_saleorder_document`).
+- Producto genérico `SRV-AGENCIA` ("Servicios de agencia", con IVA 21% de
+  venta) lo crea `tools/cargar_datos_staging.py`; la app arma todas las líneas
+  con él.
+- El Google Sheet de items del Estimado **no se usa más**: los items viven en
+  el presupuesto.
+- Probado de punta a punta: 3 tareas de la app -> S00004 en Odoo (borrador),
+  $ 875.000,50 + IVA 21% = $ 1.058.750,61, links en el PDF, link `javascript:`
+  descartado por la app.
+- Pendiente: confirmar el presupuesto en Odoo (pasa a pedido de venta) y de
+  ahí a factura de venta con factura electrónica (necesita CUIT de la compañía
+  y `l10n_ar_fiscal_ws` configurado).
+- 2026-12-02: la app `ot-odoo` ya no tiene Estimados, OT de sistema ni la cola
+  de Facturación de Advertys; las OT internas siguen como guía interna del
+  equipo. **Consecuencia para la contabilidad operativa**: las cuentas
+  analíticas de Odoo hoy son una por OT de Advertys (cargadas por
+  `tools/cargar_datos_staging.py` desde `informes/advertys.db`); con el
+  reemplazo hay que decidir contra qué se imputa (presupuesto, OT interna u
+  otro agrupador).

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_aleste" model="ir.ui.view">
+        <field name="name">sale.order.form.aleste</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='order_line']/list/field[@name='name']" position="after">
+                <field name="aleste_links_trabajos" optional="show" string="Links a los trabajos"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/form//field[@name='name']" position="after">
+                <field name="aleste_links_trabajos" placeholder="Un link por línea (opcional)"/>
+            </xpath>
+            <xpath expr="//field[@name='payment_term_id']" position="after">
+                <field name="aleste_ref" invisible="not aleste_ref"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

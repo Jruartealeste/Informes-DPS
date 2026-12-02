@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_saledocument_aleste" inherit_id="sale.report_saleorder_document">
+        <xpath expr="//td[@name='td_product_name']/span[@t-field='line.name']" position="after">
+            <div t-if="line.aleste_links_trabajos" class="small">
+                <t t-foreach="line.aleste_links_trabajos.splitlines()" t-as="link">
+                    <a t-if="link.strip()" t-att-href="link.strip()" t-out="link.strip()"/>
+                    <br t-if="link.strip()"/>
+                </t>
+            </div>
+        </xpath>
+    </template>
+</odoo>

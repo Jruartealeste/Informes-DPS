@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1   # Git Bash en Windows: no traducir /etc/odoo
 
 DB=aleste_staging
-MODULOS=purchase,l10n_ar,l10n_ar_withholding,l10n_ar_purchase,l10n_ar_ux,l10n_ar_fiscal_ws,account_payment_pro,account_payment_pro_receiptbook,l10n_ar_payment_bundle
+MODULOS=purchase,sale,l10n_ar,l10n_ar_withholding,l10n_ar_purchase,l10n_ar_ux,l10n_ar_fiscal_ws,account_payment_pro,account_payment_pro_receiptbook,l10n_ar_payment_bundle,aleste_presupuesto
 
 # 1. Secretos locales (odoo/.env, no versionado). Se generan una sola vez.
 if [ ! -f .env ]; then
