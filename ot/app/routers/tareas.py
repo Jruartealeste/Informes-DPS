@@ -309,7 +309,7 @@ def contexto_detalle(db: Session, tarea_id: int, cliente_id: int | None = None) 
         "facturaciones": [(f.name, FACTURACION_LABELS[f]) for f in EstadoFacturacion],
         **ot_catalogo_ctx(db, cliente_id),
         **combo_ctx(db, set(det["responsable_ids"])),
-        **tipos_combo_ctx(set(det["tipos"])),
+        **tipos_combo_ctx(db, set(det["tipos"])),
     }
 
 
@@ -351,7 +351,7 @@ def duplicar_form(tarea_id: int, request: Request, ot: str = "misma", db: Sessio
             "facturaciones": [(f.name, FACTURACION_LABELS[f]) for f in EstadoFacturacion],
             **ot_catalogo_ctx(db, cliente.id),
             **combo_ctx(db, set(det["responsable_ids"])),
-            **tipos_combo_ctx(set(det["tipos"])),
+            **tipos_combo_ctx(db, set(det["tipos"])),
         }
     )
     # La sheet de elección se cierra junto con el reemplazo del drawer.
@@ -462,17 +462,64 @@ def _validar_campos_obligatorios(
         raise HTTPException(422, f"Faltan campos obligatorios: {', '.join(faltantes)}.")
 
 
-def tipos_combo_ctx(seleccionados: set[str]) -> dict:
-    """Contexto para tareas/_campo_tipos.html: a diferencia de
-    combo_ctx (responsables), el catálogo es fijo (TIPO_TAREA_LABELS) y no
-    crece desde la UI, así que no hace falta tocar la DB acá."""
-    labels_sel = [label for nombre, label in TIPO_TAREA_LABELS.items() if nombre in seleccionados]
+def _catalogo_tipos(db: Session) -> list[tuple[str, str]]:
+    """Catálogo = los tipos base con etiqueta linda (TIPO_TAREA_LABELS) + los
+    que se sumaron desde la UI ("+ nuevo tipo"), que viven solo en
+    `tipos_tarea` y se muestran con su propio nombre. "otro" sigue afuera."""
+    catalogo = list(TIPO_TAREA_LABELS.items())
+    extras = db.scalars(select(TipoTarea.nombre).order_by(TipoTarea.nombre)).all()
+    catalogo += [(n, n) for n in extras if n not in TIPO_TAREA_LABELS and n != "otro"]
+    return catalogo
+
+
+def tipos_combo_ctx(
+    db: Session, seleccionados: set[str], abierto: bool = False,
+    error: str | None = None, nombre_nuevo: str = "",
+) -> dict:
+    """Contexto para tareas/_campo_tipos.html."""
+    catalogo = _catalogo_tipos(db)
+    labels_sel = [label for nombre, label in catalogo if nombre in seleccionados]
     return {
-        "tipos_catalogo": list(TIPO_TAREA_LABELS.items()),
+        "tipos_catalogo": catalogo,
         "tipos_sel": seleccionados,
         "tipos_sel_csv": ",".join(sorted(seleccionados)),
         "tipos_resumen": " / ".join(labels_sel) if labels_sel else "Sin tipo de tarea",
+        "tipos_abierto": abierto,
+        "tipos_error": error,
+        "tipo_nuevo": nombre_nuevo,
     }
+
+
+@router.post("/api/tipos-tarea")
+def crear_tipo_tarea(
+    request: Request,
+    db: Session = Depends(get_db),
+    nombre: str = Form(""),
+    tipos: str = Form(""),
+):
+    seleccionados = {t.strip() for t in tipos.split(",") if t.strip()}
+    nombre = " ".join(nombre.split())
+    error = None
+    if nombre:
+        catalogo = _catalogo_tipos(db)
+        # ya existe (por clave o por etiqueta, sin distinguir mayúsculas): se
+        # tilda el existente en vez de duplicarlo.
+        existente = next(
+            (n for n, label in catalogo if nombre.lower() in (n.lower(), label.lower())), None
+        )
+        if existente:
+            seleccionados.add(existente)
+        elif len(nombre) > 40:
+            error = "El nombre del tipo no puede pasar de 40 caracteres."
+        else:
+            if not db.scalar(select(TipoTarea).where(TipoTarea.nombre == nombre)):
+                db.add(TipoTarea(nombre=nombre))
+                db.commit()
+            seleccionados.add(nombre)
+    ctx = tipos_combo_ctx(
+        db, seleccionados, abierto=True, error=error, nombre_nuevo=nombre if error else ""
+    )
+    return templates.TemplateResponse(request, "tareas/_campo_tipos.html", ctx)
 
 
 def _guardar_tipos_responsables(db: Session, tarea: Tarea, tipos: list[str], responsable_ids: set[int]):
@@ -686,6 +733,6 @@ def form_nueva_tarea(request: Request, db: Session = Depends(get_db)):
             "facturaciones": [(f.name, FACTURACION_LABELS[f]) for f in EstadoFacturacion],
             **ot_catalogo_ctx(db, cliente.id),
             **combo_ctx(db, set()),
-            **tipos_combo_ctx(set()),
+            **tipos_combo_ctx(db, set()),
         },
     )

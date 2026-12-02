@@ -6,7 +6,7 @@
       <polyline points="6 9 12 15 18 9"></polyline>
     </svg>
   </button>
-  <div class="combo__menu combo__menu--multi">
+  <div class="combo__menu combo__menu--multi{{ ' is-abierto' if tipos_abierto }}">
     <div class="combo__lista">
       {% for nombre, label in tipos_catalogo %}
       <label class="combo__check-row">
@@ -15,5 +15,14 @@
       </label>
       {% endfor %}
     </div>
+    <div class="combo__nuevo">
+      <input type="text" name="nombre" class="combo__nuevo-input" placeholder="+ nuevo tipo de tarea" maxlength="40" autocomplete="off" value="{{ tipo_nuevo or '' }}">
+      <button type="button" class="btn btn--small"
+              hx-post="/api/tipos-tarea" hx-include="closest .combo--multi"
+              hx-target="closest .combo--multi" hx-swap="outerHTML">
+        Agregar
+      </button>
+    </div>
+    {% if tipos_error %}<div class="combo__error" role="alert">{{ tipos_error }}</div>{% endif %}
   </div>
 </div>

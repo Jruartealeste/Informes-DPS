@@ -1366,3 +1366,13 @@ defecto**. Tareas = no ANULADA (sin estado cuenta) y facturación fuera de
 Con OT de sistema). El encabezado de Tareas y el de OT internas, y las pestañas
 Sin/Con, usan el mismo criterio. Los resúmenes "N de M" siguen contando el total.
 Tests: `tests/test_sidebar_contadores.py`.
+
+## Tipos de tarea desde la UI (2026-12-02)
+
+- El combo "Tipo de tarea" de la sheet tiene un campo "+ nuevo tipo de tarea"
+  (mismo patrón que "+ nuevo responsable"): `POST /api/tipos-tarea`
+  (`app/routers/tareas.py`) crea la fila en `tipos_tarea` y la deja tildada.
+  El catálogo del combo = `TIPO_TAREA_LABELS` (etiquetas lindas, base) + los
+  tipos extra de la tabla, que se muestran con su propio nombre (máx. 40
+  caracteres). Si el nombre ya existe (por clave o etiqueta, sin distinguir
+  mayúsculas) se tilda el existente en vez de duplicar. "otro" sigue afuera.

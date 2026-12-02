@@ -589,3 +589,24 @@ def test_filtro_vencidas(client, db_session):
     html = client.get("/tareas/partial?vencidas=1").text
     assert "Ya vencida" in html and "Vence mañana" in html
     assert "Vence lejos" not in html and "Sin fecha" not in html
+
+
+def test_agregar_tipo_de_tarea_nuevo(client, db_session):
+    from app.models import TipoTarea
+
+    r = client.post("/api/tipos-tarea", data={"nombre": "  Fotografía  ", "tipos": "diseño"})
+    assert r.status_code == 200
+    assert 'value="Fotografía"' in r.text
+    assert db_session.query(TipoTarea).filter_by(nombre="Fotografía").count() == 1
+    # el nuevo queda tildado junto con el que ya estaba
+    assert 'value="diseño" checked' in r.text
+
+    # repetido (sin distinguir mayúsculas) o etiqueta de uno base: no duplica
+    client.post("/api/tipos-tarea", data={"nombre": "fotografía", "tipos": ""})
+    r = client.post("/api/tipos-tarea", data={"nombre": "gestión", "tipos": ""})
+    assert db_session.query(TipoTarea).filter(TipoTarea.nombre.in_(["Fotografía", "fotografía", "gestión"])).count() == 1
+    assert 'value="gestion" checked' in r.text
+
+    # nombre demasiado largo: error, no se crea
+    r = client.post("/api/tipos-tarea", data={"nombre": "x" * 41, "tipos": ""})
+    assert "40 caracteres" in r.text
