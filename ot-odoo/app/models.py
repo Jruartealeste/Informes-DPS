@@ -34,6 +34,14 @@ class EstadoOtInterna(str, enum.Enum):
     CERRADA = "CERRADA"
 
 
+class TipoItem(str, enum.Enum):
+    """Tipo de servicio de un ítem del presupuesto (como los rubros de Advertys)."""
+
+    PROPIA = "PROPIA"  # sale del tarifario (artículo con precio modificable)
+    FEE = "FEE"  # abono de la agencia
+    TERCEROS = "TERCEROS"  # lo hace un proveedor: tiene costo, markup y margen
+
+
 class EstadoPresupuesto(str, enum.Enum):
     BORRADOR = "BORRADOR"
     EN_ODOO = "EN_ODOO"  # ya creado como presupuesto (sale.order) en Odoo
@@ -170,9 +178,38 @@ class PresupuestoItem(Base):
     precio_unitario: Mapped[float] = mapped_column(Numeric(14, 2), default=0, server_default="0")
     # Links opcionales a los trabajos realizados, uno por línea.
     links_trabajos: Mapped[str | None] = mapped_column(Text)
+    tipo: Mapped[TipoItem] = mapped_column(default=TipoItem.PROPIA, server_default="PROPIA")
+    # PROPIA: artículo del tarifario (producto de Odoo). El nombre se guarda
+    # aparte por si Odoo no responde al mostrar el presupuesto.
+    articulo_odoo_id: Mapped[int | None]
+    articulo_nombre: Mapped[str | None] = mapped_column(String(200))
+    # TERCEROS: quién lo hace y cuánto cuesta (unitario). El precio de venta es
+    # `precio_unitario`; markup y margen se calculan.
+    proveedor_odoo_id: Mapped[int | None]
+    proveedor_nombre: Mapped[str | None] = mapped_column(String(200))
+    costo_unitario: Mapped[float | None] = mapped_column(Numeric(14, 2))
 
     presupuesto: Mapped["Presupuesto"] = relationship(back_populates="items")
     tarea: Mapped["Tarea | None"] = relationship()
+
+    @property
+    def importe(self):
+        return (self.cantidad or 0) * (self.precio_unitario or 0)
+
+    @property
+    def margen(self):
+        """Ganancia del ítem (precio - costo) x cantidad; None si no hay costo
+        (solo los ítems de terceros tienen costo)."""
+        if self.tipo != TipoItem.TERCEROS or self.costo_unitario is None:
+            return None
+        return ((self.precio_unitario or 0) - self.costo_unitario) * (self.cantidad or 0)
+
+    @property
+    def margen_pct(self):
+        """Margen sobre el precio de venta, en %; None si no hay costo o precio."""
+        if self.margen is None or not self.importe:
+            return None
+        return self.margen / self.importe * 100
 
 
 class Tarea(Base):

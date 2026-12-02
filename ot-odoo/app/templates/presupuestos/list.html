@@ -25,48 +25,111 @@
 
 {% if vista == 'por-presupuestar' %}
 
-<p class="form-nota form-nota--pageintro">
-  Tildá las tareas que van en el mismo presupuesto (tienen que estar en PARA FACTURAR). Después cargás los ítems con
-  su precio y, si querés, los links a los trabajos, y lo enviás a Odoo.
-</p>
+{% if grupos %}
+<form method="post" action="/presupuestos" id="form-presupuesto" class="pp">
+  <div class="pp__barra">
+    <p class="pp__resumen">{{ n_tareas }} tarea{{ 's' if n_tareas != 1 }} en {{ grupos | length }} OT. Tildá las que van en el mismo presupuesto.</p>
+    <button type="button" class="pp__link" id="pp-todas">Tildar todas</button>
+  </div>
 
-<form method="post" action="/presupuestos" class="card presup-listas" id="form-presupuesto">
   {% for g in grupos %}
-  <div class="presup-grupo">
-    <div class="presup-grupo__ot"><a href="/ordenes-trabajo/{{ g.ot.numero_interno }}">OT {{ g.ot.numero_interno }}</a>{% if g.ot.titulo %} · {{ g.ot.titulo }}{% endif %}</div>
+  <section class="pp-ot" data-ot="{{ g.ot.numero_interno }}" aria-label="OT {{ g.ot.numero_interno }}">
+    <header class="pp-ot__head">
+      <a href="/ordenes-trabajo/{{ g.ot.numero_interno }}" class="pp-ot__num">OT {{ g.ot.numero_interno }}</a>
+      {% if g.ot.titulo %}<span class="pp-ot__titulo" title="{{ g.ot.titulo }}">{{ g.ot.titulo }}</span>{% endif %}
+      <span class="pp-ot__spacer"></span>
+      <span class="pp-ot__ratio" title="Tareas de esta OT listas para presupuestar, sobre el total de la OT">
+        <span class="pp-pips" aria-hidden="true">{% for i in range([g.total_ot, g.tareas | length] | max) %}<span class="pp-pip{{ ' is-lista' if i < g.tareas | length }}"></span>{% endfor %}</span>
+        {{ g.tareas | length }} de {{ [g.total_ot, g.tareas | length] | max }} lista{{ 's' if [g.total_ot, g.tareas | length] | max != 1 }}
+      </span>
+      {% if g.tareas | length > 1 %}
+      <label class="pp-ot__todas"><input type="checkbox" class="pp-chk-ot" aria-label="Tildar las {{ g.tareas | length }} tareas de la OT {{ g.ot.numero_interno }}"> Todas</label>
+      {% endif %}
+    </header>
     {% for t in g.tareas %}
-    <label class="presup-tarea">
-      <input type="checkbox" name="tarea_id" value="{{ t.id }}">
-      <span class="presup-tarea__detalle">{{ t.detalle }}</span>
+    <label class="pp-fila">
+      <input type="checkbox" name="tarea_id" value="{{ t.id }}" class="pp-chk">
+      <span class="pp-fila__detalle">{{ t.detalle }}</span>
+      <span class="pp-fila__links"{% if not t.n_links %} aria-hidden="true"{% endif %}>
+        {% if t.n_links %}<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5"/></svg><span class="visually-hidden">Links:</span> {{ t.n_links }}{% endif %}
+      </span>
+      <span class="pp-fila__meta">
+        {% if t.tipos %}<span>{{ t.tipos | join(', ') }}</span>{% endif %}
+        {% if t.pedido_por %}<span>Pidió {{ t.pedido_por }}</span>{% endif %}
+        {% if t.fecha %}<span>{{ t.fecha }}</span>{% endif %}
+      </span>
     </label>
     {% endfor %}
-  </div>
-  {% else %}
-  <p class="empty-state">No hay tareas en PARA FACTURAR sin presupuestar para este anunciante.</p>
+  </section>
   {% endfor %}
-  {% if grupos %}
-  <div class="form-acciones">
-    <button type="submit" class="btn btn--primary btn--small" id="btn-armar" disabled>Armar presupuesto</button>
-    <span class="form-nota" id="presup-contador">Ninguna tarea tildada.</span>
+
+  <div class="pp-tray" id="pp-tray" role="region" aria-label="Selección para el presupuesto" aria-live="polite">
+    <span class="pp-tray__texto" id="pp-tray-texto">Ninguna tarea tildada</span>
+    <button type="button" class="pp-tray__limpiar" id="pp-limpiar">Limpiar</button>
+    <button type="submit" class="btn btn--primary" id="btn-armar" disabled>Armar presupuesto</button>
   </div>
-  {% endif %}
 </form>
 
 <script>
 (function () {
   var form = document.getElementById('form-presupuesto');
   if (!form) return;
+  var chks = Array.prototype.slice.call(form.querySelectorAll('.pp-chk'));
+  var tray = document.getElementById('pp-tray');
+  var texto = document.getElementById('pp-tray-texto');
   var btn = document.getElementById('btn-armar');
-  var cont = document.getElementById('presup-contador');
-  function actualizar() {
-    var n = form.querySelectorAll('input[name=tarea_id]:checked').length;
-    if (btn) btn.disabled = n === 0;
-    if (cont) cont.textContent = n === 0 ? 'Ninguna tarea tildada.' : n + ' tarea' + (n === 1 ? '' : 's') + ' tildada' + (n === 1 ? '' : 's') + '.';
+  var todas = document.getElementById('pp-todas');
+
+  function estadoOt(sec) {
+    var hijos = Array.prototype.slice.call(sec.querySelectorAll('.pp-chk'));
+    var marcados = hijos.filter(function (c) { return c.checked; }).length;
+    var maestro = sec.querySelector('.pp-chk-ot');
+    if (maestro) {
+      maestro.checked = marcados === hijos.length;
+      maestro.indeterminate = marcados > 0 && marcados < hijos.length;
+    }
   }
-  form.addEventListener('change', actualizar);
+  function actualizar() {
+    var marcadas = chks.filter(function (c) { return c.checked; });
+    var ots = {};
+    marcadas.forEach(function (c) { ots[c.closest('.pp-ot').dataset.ot] = true; });
+    var nOts = Object.keys(ots).length;
+    form.querySelectorAll('.pp-ot').forEach(estadoOt);
+    btn.disabled = marcadas.length === 0;
+    tray.classList.toggle('is-visible', marcadas.length > 0);
+    texto.textContent = marcadas.length === 0
+      ? 'Ninguna tarea tildada'
+      : marcadas.length + (marcadas.length === 1 ? ' tarea' : ' tareas') + ' de ' + nOts + (nOts === 1 ? ' OT' : ' OT');
+    todas.textContent = marcadas.length === chks.length ? 'Destildar todas' : 'Tildar todas';
+  }
+  form.addEventListener('change', function (e) {
+    if (e.target.classList.contains('pp-chk-ot')) {
+      e.target.closest('.pp-ot').querySelectorAll('.pp-chk').forEach(function (c) { c.checked = e.target.checked; });
+    }
+    actualizar();
+  });
+  todas.addEventListener('click', function () {
+    var marcar = chks.some(function (c) { return !c.checked; });
+    chks.forEach(function (c) { c.checked = marcar; });
+    actualizar();
+  });
+  document.getElementById('pp-limpiar').addEventListener('click', function () {
+    chks.forEach(function (c) { c.checked = false; });
+    actualizar();
+  });
   actualizar();
 })();
 </script>
+
+{% else %}
+<div class="pp-vacio">
+  <p class="pp-vacio__titulo">No hay tareas para presupuestar</p>
+  <p class="pp-vacio__texto">
+    Una tarea aparece acá cuando su facturación pasa a PARA FACTURAR y todavía no está en ningún presupuesto.
+  </p>
+  <a href="/tareas" class="btn btn--small">Ir a Tareas</a>
+</div>
+{% endif %}
 
 {% elif vista == 'presupuestos' %}
 

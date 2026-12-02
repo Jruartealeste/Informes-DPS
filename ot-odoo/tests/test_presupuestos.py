@@ -1,6 +1,7 @@
 """Presupuestos desde tareas listas para facturar + envío a Odoo (2026-12-02).
 
 Odoo se simula: nunca se llama a la API real en los tests."""
+import re
 from decimal import Decimal
 
 import pytest
@@ -41,6 +42,17 @@ def test_normalizar_links_solo_http_y_sin_repetidos():
     assert normalizar_links(crudo) == "https://drive.google.com/x\nhttps://a.com/b"
     assert normalizar_links("javascript:alert(1)") is None
     assert normalizar_links(None) is None
+
+
+TARIFARIO = [{"id": 501, "name": "Diseño gráfico - pieza simple", "code": "TAR-001", "price": 120000.0}]
+PROVEEDORES = [{"id": 77, "name": "Productora Sur SRL", "vat": "30111111113"}]
+
+
+@pytest.fixture(autouse=True)
+def catalogo_de_odoo(monkeypatch):
+    monkeypatch.setattr(odoo_client, "listar_tarifario", lambda: TARIFARIO)
+    monkeypatch.setattr(odoo_client, "listar_proveedores", lambda: PROVEEDORES)
+    monkeypatch.setattr(odoo_client, "listar_clientes", lambda *a, **k: [])
 
 
 @pytest.fixture
@@ -119,6 +131,10 @@ def _form(p, **extra):
         "cantidad": ["1" for _ in p.items],
         "precio": ["0" for _ in p.items],
         "links": ["" for _ in p.items],
+        "tipo": ["PROPIA" for _ in p.items],
+        "articulo_id": ["" for _ in p.items],
+        "proveedor_id": ["" for _ in p.items],
+        "costo": ["" for _ in p.items],
     }
     data.update(extra)
     return data
@@ -211,4 +227,99 @@ def test_odoo_client_se_niega_a_hablar_con_un_odoo_remoto(monkeypatch):
     monkeypatch.setattr(settings, "odoo_url", "https://erp.ejemplo.com")
     monkeypatch.setattr(settings, "odoo_api_key", "k")
     with pytest.raises(odoo_client.OdooError, match="solo trabaja contra un Odoo local"):
-        odoo_client.listar_clientes()
+        odoo_client._llamar("res.partner", "search", domain=[])
+
+
+def test_enter_en_un_campo_guarda_y_no_quita_el_primer_item(client, db_session, tareas):
+    # El primer botón de submit es el que dispara Enter: tiene que ser "guardar".
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    html = client.get(f"/presupuestos/{p.id}").text
+    import re
+
+    primero = re.search(r'<button[^>]*name="accion"[^>]*value="([^"]+)"', html)
+    assert primero.group(1) == "guardar"
+
+
+def test_item_propia_toma_articulo_del_tarifario_y_precio_modificable(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id])
+    client.post(f"/presupuestos/{p.id}", data=_form(p, articulo_id=["501"], precio=["99.000,00"]))
+    db_session.expire_all()
+    it = db_session.get(Presupuesto, p.id).items[0]
+    assert (it.articulo_odoo_id, it.articulo_nombre) == (501, "Diseño gráfico - pieza simple")
+    assert it.precio_unitario == Decimal("99000.00")  # el precio del tarifario se pudo cambiar
+    assert it.margen is None  # propias: sin costo cargado, no hay margen
+
+
+def test_item_terceros_calcula_margen_por_item_y_total(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    data = _form(p, tipo=["TERCEROS", "PROPIA"], proveedor_id=["77", ""], costo=["80.000", ""],
+                 precio=["100.000", "50.000"], cantidad=["2", "1"])
+    client.post(f"/presupuestos/{p.id}", data=data)
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, p.id)
+    t, propia = p.items
+    assert (t.proveedor_odoo_id, t.proveedor_nombre) == (77, "Productora Sur SRL")
+    assert t.margen == Decimal("40000.00")            # (100.000 - 80.000) x 2
+    assert round(t.margen_pct, 2) == Decimal("20.00")  # sobre el precio de venta
+    assert propia.margen is None
+    html = client.get(f"/presupuestos/{p.id}").text
+    assert "Margen de terceros" in html
+
+
+def test_cambiar_de_tipo_limpia_los_datos_que_ya_no_corresponden(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id])
+    client.post(f"/presupuestos/{p.id}", data=_form(p, tipo=["TERCEROS"], proveedor_id=["77"], costo=["10"]))
+    client.post(f"/presupuestos/{p.id}", data=_form(p, tipo=["FEE"]))
+    db_session.expire_all()
+    it = db_session.get(Presupuesto, p.id).items[0]
+    assert it.tipo.value == "FEE"
+    assert it.proveedor_odoo_id is None and it.costo_unitario is None and it.articulo_odoo_id is None
+
+
+def test_enviar_item_de_terceros_sin_proveedor_o_costo_no_llama_a_odoo(client, db_session, tareas, monkeypatch):
+    llamado = []
+    monkeypatch.setattr(odoo_client, "crear_presupuesto", lambda **k: llamado.append(k))
+    p = _armar(client, db_session, [tareas[0].id])
+    db_session.get(Cliente, p.cliente_id).odoo_partner_id = 9
+    db_session.commit()
+    r = client.post(f"/presupuestos/{p.id}", data=_form(p, accion="enviar", tipo=["TERCEROS"], proveedor_id=["77"]))
+    assert r.status_code == 422 and "es de terceros: falta elegir el proveedor y cargar el costo" in r.text
+    assert not llamado
+
+
+def test_enviar_manda_tipo_articulo_proveedor_y_costo_a_odoo(client, db_session, tareas, monkeypatch):
+    recibido = {}
+
+    def falso(**k):
+        recibido.update(k)
+        return odoo_client.PresupuestoOdoo(id=5, name="S00005", creado=True)
+
+    monkeypatch.setattr(odoo_client, "crear_presupuesto", falso)
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    data = _form(p, accion="enviar", odoo_partner_id="9", tipo=["PROPIA", "TERCEROS"], articulo_id=["501", ""],
+                 proveedor_id=["", "77"], costo=["", "80000"], precio=["120000", "100000"])
+    assert client.post(f"/presupuestos/{p.id}", data=data, follow_redirects=False).status_code == 303
+    propia, terceros = recibido["items"]
+    assert (propia["tipo"], propia["articulo_id"]) == ("PROPIA", 501)
+    assert (terceros["tipo"], terceros["proveedor_id"], terceros["costo_unitario"]) == ("TERCEROS", 77, Decimal("80000.00"))
+
+
+def test_linea_de_odoo_usa_producto_costo_y_proveedor_segun_el_tipo(monkeypatch):
+    monkeypatch.setattr(odoo_client, "_producto", lambda ref: {"SRV-TERCEROS": 11, "SRV-FEE": 12, "SRV-AGENCIA": 13}[ref])
+    base = {"descripcion": "x", "cantidad": 1, "precio_unitario": 100, "links_trabajos": None}
+    t = odoo_client._linea({**base, "tipo": "TERCEROS", "proveedor_id": 77, "costo_unitario": 80})
+    assert (t["product_id"], t["purchase_price"], t["aleste_proveedor_id"], t["aleste_tipo"]) == (11, 80.0, 77, "terceros")
+    assert odoo_client._linea({**base, "tipo": "FEE"})["product_id"] == 12
+    assert odoo_client._linea({**base, "tipo": "PROPIA", "articulo_id": 501})["product_id"] == 501
+    assert odoo_client._linea({**base, "tipo": "PROPIA"})["product_id"] == 13  # sin artículo: producto genérico
+    assert "purchase_price" not in odoo_client._linea({**base, "tipo": "FEE"})
+
+
+def test_opciones_del_tarifario_no_usan_el_atributo_del_campo_de_precio(client, db_session, tareas):
+    # Regresión: las <option> llevaban data-precio, el mismo atributo con el que el JS
+    # busca el input de precio, y el precio de lista se escribía sobre una opción.
+    p = _armar(client, db_session, [tareas[0].id])
+    html = client.get(f"/presupuestos/{p.id}").text
+    assert 'data-lista="120000.0"' in html
+    assert not re.search(r"<option[^>]*data-precio", html)
+    assert len(re.findall(r"<input[^>]*data-precio", html)) == 1

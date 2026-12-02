@@ -1,99 +1,333 @@
 {% extends "base.html" %}
 {% block titulo %}Presupuesto P-{{ p.id }} · Presupuestos · Órdenes de trabajo{% endblock %}
+{% macro ar(n) %}$ {{ ('{:,.2f}'.format(n)).replace(',', 'X').replace('.', ',').replace('X', '.') }}{% endmacro %}
+{% macro num(n) %}{{ ('{:,.2f}'.format(n)).replace(',', 'X').replace('.', ',').replace('X', '.') }}{% endmacro %}
+{% macro pct(n) %}{{ ('{:,.1f}'.format(n)).replace(',', 'X').replace('.', ',').replace('X', '.') }} %{% endmacro %}
 {% block content %}
 
-<div class="page-header">
-  <div class="page-header__row">
-    <div>
-      <a href="/presupuestos" class="ot-header__back">← Presupuestos</a>
-      <div class="page-header__kicker">{{ p.cliente.nombre }}</div>
-      <h1 class="page-header__title">Presupuesto P-{{ p.id }}
-        {% if p.estado.name == 'EN_ODOO' %}<span class="badge badge--estimado-generado">EN ODOO · {{ p.odoo_name }}</span>
-        {% else %}<span class="badge badge--estimado-borrador">BORRADOR</span>{% endif %}
-      </h1>
+<div class="pd">
+
+  <a href="/presupuestos?vista=presupuestos" class="ot-header__back">← Presupuestos</a>
+
+  <header class="pd-cab">
+    <div class="pd-cab__fila">
+      <h1 class="pd-cab__titulo">P-{{ p.id }}</h1>
+      {% if p.estado.name == 'EN_ODOO' %}
+      <span class="badge badge--estimado-generado">EN ODOO · {{ p.odoo_name }}</span>
+      {% else %}
+      <span class="badge badge--estimado-borrador">BORRADOR</span>
+      {% endif %}
+      <span class="pd-cab__cliente">{{ p.cliente.nombre }}</span>
     </div>
-  </div>
-</div>
+  </header>
 
-{% if error %}<p class="presup-error" role="alert">{{ error }}</p>{% endif %}
-
-{% if not editable %}
-<p class="form-nota form-nota--pageintro">
-  Enviado a Odoo el {{ p.enviado_en.strftime('%d/%m/%Y %H:%M') if p.enviado_en }} como <strong>{{ p.odoo_name }}</strong>.
-  Desde acá ya no se edita: los cambios se hacen en Odoo.
-  <a href="{{ odoo_url }}/odoo/action-sale.action_quotations_with_onboarding/{{ p.odoo_order_id }}" target="_blank" rel="noopener">Abrir en Odoo ↗</a>
-</p>
-{% endif %}
-
-<form method="post" action="/presupuestos/{{ p.id }}" class="card presup-form" id="form-detalle">
-  <label class="form-anunciante__campo">
-    <span class="card__field-label">Título (opcional)</span>
-    <input type="text" name="titulo" maxlength="200" value="{{ p.titulo or '' }}" placeholder="Ej. Producción video institucional noviembre"{{ '' if editable else ' readonly' }}>
-  </label>
-
-  {% if editable %}
-  {% if p.cliente.odoo_partner_id is none %}
-  <label class="form-anunciante__campo">
-    <span class="card__field-label">Cliente en Odoo <span class="field__req">*</span></span>
-    {% if aviso_odoo %}
-    <span class="presup-error">{{ aviso_odoo }}</span>
-    {% else %}
-    <select name="odoo_partner_id">
-      <option value="">Elegí el cliente de Odoo para {{ p.cliente.nombre }}…</option>
-      {% for c in clientes_odoo %}<option value="{{ c.id }}">{{ c.name }}{% if c.vat %} · {{ c.vat }}{% endif %}</option>{% endfor %}
-    </select>
-    <span class="form-nota">Se pregunta una sola vez: queda guardado para los próximos presupuestos de {{ p.cliente.nombre }}.</span>
-    {% endif %}
-  </label>
-  {% else %}
-  <input type="hidden" name="odoo_partner_id" value="">
-  {% endif %}
-  {% endif %}
-
-  <div class="presup-items">
-    <div class="presup-items__head">
-      <div>Descripción</div><div>Cantidad</div><div>Precio unit. (sin IVA)</div><div>Subtotal</div><div></div>
-    </div>
-    {% for it in p.items %}
-    <div class="presup-item">
-      <input type="hidden" name="item_id" value="{{ it.id }}">
-      <div class="presup-item__desc">
-        <textarea name="descripcion" rows="2" required{{ '' if editable else ' readonly' }}>{{ it.descripcion }}</textarea>
-        {% if it.tarea %}<span class="form-nota">Tarea de OT {{ it.tarea.ot_interna.numero_interno }}</span>{% endif %}
-        {% if editable %}
-        <textarea name="links" rows="2" class="presup-item__links" placeholder="Links a los trabajos (opcional), uno por línea">{{ it.links_trabajos or '' }}</textarea>
-        {% else %}
-        <input type="hidden" name="links" value="">
-        {% for l in links_de(it.links_trabajos) %}<a href="{{ l }}" target="_blank" rel="noopener" class="presup-link">{{ l }}</a>{% endfor %}
-        {% endif %}
-      </div>
-      <input type="text" name="cantidad" inputmode="decimal" class="presup-num-in" value="{{ ('%.2f'|format(it.cantidad)).replace('.', ',') }}"{{ '' if editable else ' readonly' }}>
-      <input type="text" name="precio" inputmode="decimal" class="presup-num-in" value="{{ ('%.2f'|format(it.precio_unitario)).replace('.', ',') }}"{{ '' if editable else ' readonly' }}>
-      <div class="presup-num">$ {{ ('{:,.2f}'.format(it.cantidad * it.precio_unitario)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</div>
-      <div>{% if editable %}<button type="submit" name="accion" value="quitar:{{ it.id }}" class="btn btn--small btn--peligro" formnovalidate title="Quitar ítem (la tarea vuelve a quedar disponible)">Quitar</button>{% endif %}</div>
-    </div>
-    {% endfor %}
-    <div class="presup-total">Total sin IVA: <strong>$ {{ ('{:,.2f}'.format(total)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</strong></div>
-  </div>
-
-  <label class="form-anunciante__campo">
-    <span class="card__field-label">Notas del presupuesto (opcional)</span>
-    <textarea name="notas" rows="3"{{ '' if editable else ' readonly' }}>{{ p.notas or '' }}</textarea>
-  </label>
-
-  {% if editable %}
-  <div class="form-acciones">
-    <button type="submit" name="accion" value="guardar" class="btn btn--small" formnovalidate>Guardar</button>
-    <button type="submit" name="accion" value="agregar" class="btn btn--small" formnovalidate>+ Agregar ítem</button>
-    <button type="submit" name="accion" value="enviar" class="btn btn--primary btn--small">Enviar a Odoo</button>
-  </div>
-  {% endif %}
-</form>
+  {% if error %}<p class="pd-error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso_odoo and editable %}<p class="pd-error" role="status">{{ aviso_odoo }} El tarifario y los proveedores no se pueden cargar ahora.</p>{% endif %}
 
 {% if editable %}
-<form method="post" action="/presupuestos/{{ p.id }}/eliminar" onsubmit="return confirm('¿Eliminar este presupuesto? Las tareas vuelven a quedar disponibles.');">
-  <button type="submit" class="btn btn--small btn--peligro">Eliminar presupuesto</button>
-</form>
+  {# Edición. El primer botón de submit es el de guardar (oculto): sin él, Enter
+     en cualquier campo dispararía "Quitar" del primer ítem. #}
+  <form method="post" action="/presupuestos/{{ p.id }}" id="form-detalle" class="pd-grid">
+    <button type="submit" name="accion" value="guardar" class="visually-hidden" tabindex="-1" aria-hidden="true" formnovalidate>Guardar</button>
+
+    <div class="pd-main">
+      <input type="text" name="titulo" class="pd-titulo-input" maxlength="200" value="{{ p.titulo or '' }}"
+             placeholder="Título del presupuesto (opcional)" aria-label="Título del presupuesto">
+
+      <ol class="pd-items" id="pd-items">
+        {% for it in p.items %}
+        <li class="pd-item" data-item data-tipo="{{ it.tipo.value }}">
+          <input type="hidden" name="item_id" value="{{ it.id }}">
+          <input type="hidden" name="tipo" value="{{ it.tipo.value }}" data-tipo-input>
+
+          <div class="pd-item__top">
+            <textarea name="descripcion" rows="1" required class="pd-desc" aria-label="Descripción del ítem {{ loop.index }}">{{ it.descripcion }}</textarea>
+            <button type="submit" name="accion" value="quitar:{{ it.id }}" class="pd-quitar" formnovalidate
+                    aria-label="Quitar el ítem {{ loop.index }}" title="Quitar ítem{{ ' (la tarea vuelve a Por presupuestar)' if it.tarea }}">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+          {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>{% endif %}
+
+          <div class="pd-tipos" role="radiogroup" aria-label="Tipo de servicio del ítem {{ loop.index }}">
+            {% for valor, label in tipos %}
+            <button type="button" class="pd-tipo" role="radio" data-valor="{{ valor }}" aria-checked="{{ 'true' if it.tipo.value == valor else 'false' }}">{{ label }}</button>
+            {% endfor %}
+          </div>
+
+          {# PROPIA: artículo del tarifario (el precio se puede modificar) #}
+          <div class="pd-bloque" data-solo="PROPIA">
+            <label class="pd-campo-bloque">
+              <span>Artículo del tarifario</span>
+              <select name="articulo_id" data-articulo>
+                <option value="">Sin artículo (precio libre)</option>
+                {% set ids = tarifario | map(attribute='id') | list %}
+                {% if it.articulo_odoo_id and it.articulo_odoo_id not in ids %}<option value="{{ it.articulo_odoo_id }}" selected>{{ it.articulo_nombre or ('Artículo ' ~ it.articulo_odoo_id) }}</option>{% endif %}
+                {% for a in tarifario %}<option value="{{ a.id }}" data-lista="{{ a.price }}"{{ ' selected' if it.articulo_odoo_id == a.id }}>{{ a.name }} · {{ ar(a.price) }}</option>{% endfor %}
+              </select>
+              {% if not tarifario and not aviso_odoo %}<small>El tarifario está vacío. Se carga con odoo/tools/cargar_tarifario.py.</small>{% endif %}
+            </label>
+          </div>
+
+          {# TERCEROS: proveedor, costo y markup; el margen se calcula #}
+          <div class="pd-bloque pd-bloque--terceros" data-solo="TERCEROS">
+            <label class="pd-campo-bloque pd-prov">
+              <span>Proveedor</span>
+              <select name="proveedor_id">
+                <option value="">Elegí el proveedor…</option>
+                {% set pids = proveedores | map(attribute='id') | list %}
+                {% if it.proveedor_odoo_id and it.proveedor_odoo_id not in pids %}<option value="{{ it.proveedor_odoo_id }}" selected>{{ it.proveedor_nombre or ('Proveedor ' ~ it.proveedor_odoo_id) }}</option>{% endif %}
+                {% for x in proveedores %}<option value="{{ x.id }}"{{ ' selected' if it.proveedor_odoo_id == x.id }}>{{ x.name }}</option>{% endfor %}
+              </select>
+            </label>
+            <label class="pd-campo">
+              <span>Costo unitario</span>
+              <input type="text" name="costo" inputmode="decimal" class="pd-in" data-costo value="{{ ('%.2f'|format(it.costo_unitario)).replace('.', ',') if it.costo_unitario is not none else '' }}" placeholder="0,00">
+            </label>
+            <label class="pd-campo">
+              <span>Markup %</span>
+              <input type="text" inputmode="decimal" class="pd-in pd-in--corto" data-markup aria-label="Markup sobre el costo, en porcentaje" placeholder="0">
+            </label>
+          </div>
+
+          <div class="pd-cuenta">
+            <label class="pd-campo">
+              <span>Cantidad</span>
+              <input type="text" name="cantidad" inputmode="decimal" class="pd-in" data-cant value="{{ ('%.2f'|format(it.cantidad)).replace('.', ',') }}">
+            </label>
+            <span class="pd-op" aria-hidden="true">×</span>
+            <label class="pd-campo pd-campo--precio">
+              <span data-rotulo-precio>{{ 'Precio de venta unitario' if it.tipo.value == 'TERCEROS' else 'Precio unitario sin IVA' }}</span>
+              <input type="text" name="precio" inputmode="decimal" class="pd-in" data-precio value="{{ ('%.2f'|format(it.precio_unitario)).replace('.', ',') }}">
+            </label>
+            <span class="pd-op" aria-hidden="true">=</span>
+            <output class="pd-sub" data-sub>{{ ar(it.cantidad * it.precio_unitario) }}</output>
+          </div>
+
+          <p class="pd-margen" data-margen data-solo="TERCEROS" aria-live="polite"></p>
+
+          <details class="pd-links"{% if it.links_trabajos %} open{% endif %}>
+            <summary>Links a los trabajos{% if links_de(it.links_trabajos) %} <span class="pd-links__n">{{ links_de(it.links_trabajos) | length }}</span>{% endif %}</summary>
+            <textarea name="links" rows="2" aria-label="Links a los trabajos del ítem {{ loop.index }}" placeholder="Un link por línea. Es opcional y sale en el presupuesto.">{{ it.links_trabajos or '' }}</textarea>
+          </details>
+        </li>
+        {% endfor %}
+      </ol>
+
+      <button type="submit" name="accion" value="agregar" class="pd-agregar" formnovalidate>+ Agregar ítem</button>
+    </div>
+
+    <aside class="pd-aside" aria-label="Resumen del presupuesto">
+      <div class="pd-resumen">
+        <p class="pd-total__label">Total sin IVA</p>
+        <output class="pd-total" id="pd-total">{{ ar(total) }}</output>
+        <p class="pd-total__nota">{{ p.items | length }} ítem{{ 's' if p.items | length != 1 }}. El IVA lo calcula Odoo al crear el presupuesto.</p>
+
+        <div class="pd-margen-total" id="pd-margen-total"{% if not margen %} hidden{% endif %}>
+          <span>Margen de terceros</span>
+          <strong id="pd-margen-valor">{% if margen %}{{ ar(margen.margen) }}{% if margen.pct is not none %} · {{ pct(margen.pct) }}{% endif %}{% endif %}</strong>
+        </div>
+
+        {% if p.cliente.odoo_partner_id is none %}
+        <label class="pd-campo-bloque">
+          <span>Cliente en Odoo</span>
+          {% if aviso_odoo %}
+          <span class="pd-error">{{ aviso_odoo }}</span>
+          {% else %}
+          <select name="odoo_partner_id">
+            <option value="">Elegí a quién se le factura {{ p.cliente.nombre }}…</option>
+            {% for c in clientes_odoo %}<option value="{{ c.id }}">{{ c.name }}{% if c.vat %} · {{ c.vat }}{% endif %}</option>{% endfor %}
+          </select>
+          <small>Se pregunta una sola vez: queda guardado para los próximos presupuestos.</small>
+          {% endif %}
+        </label>
+        {% else %}
+        <input type="hidden" name="odoo_partner_id" value="">
+        <p class="pd-vinculo">Cliente de Odoo vinculado</p>
+        {% endif %}
+
+        <label class="pd-campo-bloque">
+          <span>Notas</span>
+          <textarea name="notas" rows="3" placeholder="Condiciones o aclaraciones (opcional)">{{ p.notas or '' }}</textarea>
+        </label>
+
+        <div class="pd-acciones">
+          <button type="submit" name="accion" value="enviar" class="btn btn--primary pd-enviar">Enviar a Odoo</button>
+          <button type="submit" name="accion" value="guardar" class="btn pd-guardar" formnovalidate>Guardar borrador</button>
+        </div>
+        <button type="submit" form="form-eliminar" class="pd-eliminar">Eliminar presupuesto</button>
+      </div>
+    </aside>
+  </form>
+
+  <form method="post" action="/presupuestos/{{ p.id }}/eliminar" id="form-eliminar"
+        onsubmit="return confirm('¿Eliminar este presupuesto? Las tareas vuelven a Por presupuestar.');"></form>
+
+  <script>
+  (function () {
+    var form = document.getElementById('form-detalle');
+    var totalEl = document.getElementById('pd-total');
+    var margenBox = document.getElementById('pd-margen-total');
+    var margenValor = document.getElementById('pd-margen-valor');
+
+    function num(t) {
+      t = (t || '').trim().replace('$', '').replace(/\s/g, '');
+      if (!t) return 0;
+      if (t.indexOf(',') !== -1) t = t.replace(/\./g, '').replace(',', '.');
+      else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+      var v = parseFloat(t);
+      return isNaN(v) ? 0 : v;
+    }
+    function fmt(v, dec) {
+      return v.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function ar(v) { return '$ ' + fmt(v, 2); }
+    function ajustar(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+    function q(li, sel) { return li.querySelector(sel); }
+
+    // Markup y precio se ligan al costo: el último que se editó manda.
+    function ligar(li, origen) {
+      var costo = num(q(li, '[data-costo]').value);
+      var markup = q(li, '[data-markup]');
+      var precio = q(li, 'input[data-precio]');
+      if (!costo) return;
+      if (origen === 'markup' || (origen === 'costo' && li.dataset.ultimo === 'markup')) {
+        precio.value = fmt(Math.round(costo * (1 + num(markup.value) / 100) * 100) / 100, 2);
+        li.dataset.ultimo = 'markup';
+      } else if (origen === 'precio' || origen === 'costo') {
+        markup.value = fmt((num(precio.value) / costo - 1) * 100, 1);
+        li.dataset.ultimo = 'precio';
+      }
+    }
+
+    function pintarItem(li) {
+      var tipo = li.dataset.tipo;
+      li.querySelectorAll('[data-solo]').forEach(function (el) { el.hidden = el.dataset.solo !== tipo; });
+      li.querySelectorAll('.pd-tipo').forEach(function (b) {
+        b.setAttribute('aria-checked', b.dataset.valor === tipo ? 'true' : 'false');
+      });
+      q(li, '[data-rotulo-precio]').textContent = tipo === 'TERCEROS' ? 'Precio de venta unitario' : 'Precio unitario sin IVA';
+      var cant = num(q(li, '[data-cant]').value), precio = num(q(li, 'input[data-precio]').value);
+      q(li, '[data-sub]').textContent = ar(cant * precio);
+      var m = q(li, '[data-margen]');
+      if (tipo === 'TERCEROS') {
+        var costo = num(q(li, '[data-costo]').value);
+        var tieneCosto = q(li, '[data-costo]').value.trim() !== '';
+        if (!tieneCosto) {
+          m.textContent = 'Cargá el costo para ver el margen.';
+          m.className = 'pd-margen';
+        } else {
+          var margen = (precio - costo) * cant, venta = precio * cant;
+          m.textContent = 'Margen ' + ar(margen) + (venta ? ' · ' + fmt(margen / venta * 100, 1) + ' % sobre el precio de venta' : '');
+          m.className = 'pd-margen ' + (margen < 0 ? 'is-neg' : 'is-pos');
+        }
+      }
+    }
+
+    function recalcular() {
+      var total = 0, venta = 0, margen = 0, hay = false;
+      form.querySelectorAll('[data-item]').forEach(function (li) {
+        var cant = num(q(li, '[data-cant]').value), precio = num(q(li, 'input[data-precio]').value);
+        total += cant * precio;
+        if (li.dataset.tipo === 'TERCEROS' && q(li, '[data-costo]').value.trim() !== '') {
+          hay = true;
+          venta += cant * precio;
+          margen += (precio - num(q(li, '[data-costo]').value)) * cant;
+        }
+      });
+      totalEl.textContent = ar(total);
+      margenBox.hidden = !hay;
+      if (hay) margenValor.textContent = ar(margen) + (venta ? ' · ' + fmt(margen / venta * 100, 1) + ' %' : '');
+    }
+
+    function todo(li) { pintarItem(li); recalcular(); }
+
+    form.addEventListener('input', function (e) {
+      var li = e.target.closest('[data-item]');
+      if (!li) return;
+      if (e.target.matches('.pd-desc')) ajustar(e.target);
+      if (e.target.matches('[data-costo]')) ligar(li, 'costo');
+      if (e.target.matches('[data-markup]')) ligar(li, 'markup');
+      if (e.target.matches('[data-precio]')) ligar(li, 'precio');
+      todo(li);
+    });
+    form.addEventListener('change', function (e) {
+      var li = e.target.closest('[data-item]');
+      if (!li || !e.target.matches('[data-articulo]')) return;
+      // Elegir un artículo del tarifario trae su precio de lista (se puede modificar).
+      var op = e.target.selectedOptions[0];
+      if (op && op.dataset.lista) {
+        q(li, 'input[data-precio]').value = fmt(parseFloat(op.dataset.lista), 2);
+        todo(li);
+      }
+    });
+    form.addEventListener('click', function (e) {
+      var b = e.target.closest('.pd-tipo');
+      if (!b) return;
+      var li = b.closest('[data-item]');
+      li.dataset.tipo = b.dataset.valor;
+      q(li, '[data-tipo-input]').value = b.dataset.valor;
+      if (b.dataset.valor === 'TERCEROS') ligar(li, 'precio');
+      todo(li);
+    });
+
+    form.querySelectorAll('.pd-desc').forEach(ajustar);
+    form.querySelectorAll('[data-item]').forEach(function (li) {
+      li.dataset.ultimo = 'precio';
+      ligar(li, 'precio');
+      pintarItem(li);
+    });
+  })();
+  </script>
+
+{% else %}
+  {# Enviado a Odoo: se lee, no se edita (los cambios se hacen en Odoo). #}
+  <div class="pd-grid">
+    <div class="pd-main">
+      {% if p.titulo %}<h2 class="pd-titulo-fijo">{{ p.titulo }}</h2>{% endif %}
+      <ol class="pd-items pd-items--lectura">
+        {% for it in p.items %}
+        <li class="pd-item">
+          <p class="pd-desc-fija">{{ it.descripcion }}</p>
+          {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>{% endif %}
+          <p class="pd-item__origen">
+            <span class="pd-tipo-fijo">{{ {'PROPIA': 'Propia', 'FEE': 'Fee', 'TERCEROS': 'Terceros'}[it.tipo.value] }}</span>
+            {% if it.tipo.value == 'PROPIA' and it.articulo_nombre %} · {{ it.articulo_nombre }}{% endif %}
+            {% if it.tipo.value == 'TERCEROS' %} · {{ it.proveedor_nombre or 'Proveedor' }}{% endif %}
+          </p>
+          <p class="pd-cuenta-fija">
+            <span>{{ num(it.cantidad) }}</span><span class="pd-op" aria-hidden="true">×</span><span>{{ ar(it.precio_unitario) }}</span><span class="pd-op" aria-hidden="true">=</span><strong>{{ ar(it.importe) }}</strong>
+          </p>
+          {% if it.margen is not none %}
+          <p class="pd-margen {{ 'is-neg' if it.margen < 0 else 'is-pos' }}">Costo {{ ar(it.costo_unitario) }} por unidad. Margen {{ ar(it.margen) }}{% if it.margen_pct is not none %} · {{ pct(it.margen_pct) }} sobre el precio de venta{% endif %}</p>
+          {% endif %}
+          {% for l in links_de(it.links_trabajos) %}<a href="{{ l }}" target="_blank" rel="noopener" class="presup-link">{{ l }}</a>{% endfor %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    <aside class="pd-aside" aria-label="Resumen del presupuesto">
+      <div class="pd-resumen">
+        <p class="pd-total__label">Total sin IVA</p>
+        <output class="pd-total">{{ ar(total) }}</output>
+        <p class="pd-total__nota">El IVA lo calculó Odoo.</p>
+        {% if margen %}
+        <div class="pd-margen-total">
+          <span>Margen de terceros</span>
+          <strong>{{ ar(margen.margen) }}{% if margen.pct is not none %} · {{ pct(margen.pct) }}{% endif %}</strong>
+        </div>
+        {% endif %}
+        <p class="pd-enviado">
+          Enviado a Odoo el {{ p.enviado_en.strftime('%d/%m/%Y a las %H:%M') if p.enviado_en }} como <strong>{{ p.odoo_name }}</strong>.
+          Desde acá ya no se edita.
+        </p>
+        <a href="{{ odoo_url }}/odoo/action-sale.action_quotations_with_onboarding/{{ p.odoo_order_id }}" target="_blank" rel="noopener" class="btn btn--primary pd-enviar">Abrir en Odoo</a>
+        {% if p.notas %}<p class="pd-notas-fijas">{{ p.notas }}</p>{% endif %}
+      </div>
+    </aside>
+  </div>
 {% endif %}
+
+</div>
 
 {% endblock %}

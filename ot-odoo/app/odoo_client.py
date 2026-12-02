@@ -5,6 +5,7 @@ POST {ODOO_URL}/json/2/<modelo>/<método> con `Authorization: bearer <key>`.
 Guardarraíl: esta copia (ot-odoo) trabaja solo en local, así que se niega a
 hablar con un Odoo que no sea localhost.
 """
+import time
 from dataclasses import dataclass
 from decimal import Decimal
 from urllib.parse import urlparse
@@ -12,6 +13,14 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import settings
+
+CATEGORIA_TARIFARIO = "Tarifario"
+# Productos genéricos de Odoo con los que se arman las líneas que no salen del
+# tarifario (los crea odoo/tools/cargar_datos_staging.py).
+REF_FEE = "SRV-FEE"
+REF_TERCEROS = "SRV-TERCEROS"
+_TTL = 60  # segundos: tarifario y proveedores cambian poco, no se piden en cada pantalla
+_cache: dict[str, tuple[float, object]] = {}
 
 
 class OdooError(Exception):
@@ -48,6 +57,20 @@ def _llamar(modelo: str, metodo: str, **params):
     return r.json()
 
 
+def _con_cache(clave: str, pedir):
+    ahora = time.monotonic()
+    hit = _cache.get(clave)
+    if hit and ahora - hit[0] < _TTL:
+        return hit[1]
+    valor = pedir()
+    _cache[clave] = (ahora, valor)
+    return valor
+
+
+def limpiar_cache() -> None:
+    _cache.clear()
+
+
 def listar_clientes(texto: str = "") -> list[dict]:
     """Clientes (res.partner con rank de cliente) para elegir a cuál se le arma el presupuesto."""
     dominio = [["customer_rank", ">", 0]]
@@ -56,14 +79,61 @@ def listar_clientes(texto: str = "") -> list[dict]:
     return _llamar("res.partner", "search_read", domain=dominio, fields=["name", "vat"], order="name", limit=200)
 
 
-def _producto_generico() -> int:
-    ids = _llamar("product.product", "search", domain=[["default_code", "=", settings.odoo_producto_ref]], limit=1)
-    if not ids:
-        raise OdooError(
-            f"No existe en Odoo el producto con referencia {settings.odoo_producto_ref!r} "
-            "(correr odoo/tools/cargar_datos_staging.py)."
+def listar_proveedores() -> list[dict]:
+    """Proveedores de Odoo (para los ítems de terceros): [{id, name, vat}]."""
+    return _con_cache(
+        "proveedores",
+        lambda: _llamar(
+            "res.partner", "search_read", domain=[["supplier_rank", ">", 0]], fields=["name", "vat"],
+            order="name", limit=500,
+        ),
+    )
+
+
+def listar_tarifario() -> list[dict]:
+    """Artículos propios con su precio de lista (sin IVA): [{id, name, code, price}]."""
+    def pedir():
+        filas = _llamar(
+            "product.product", "search_read",
+            domain=[["categ_id.name", "=", CATEGORIA_TARIFARIO], ["sale_ok", "=", True]],
+            fields=["name", "default_code", "list_price"], order="name", limit=1000,
         )
-    return ids[0]
+        return [{"id": f["id"], "name": f["name"], "code": f["default_code"] or "", "price": f["list_price"]} for f in filas]
+
+    return _con_cache("tarifario", pedir)
+
+
+def _producto(ref: str) -> int:
+    def pedir():
+        ids = _llamar("product.product", "search", domain=[["default_code", "=", ref]], limit=1)
+        if not ids:
+            raise OdooError(f"No existe en Odoo el producto con referencia {ref!r} (correr odoo/tools/cargar_datos_staging.py).")
+        return ids[0]
+
+    return _con_cache("producto:" + ref, pedir)
+
+
+def _linea(it: dict) -> dict:
+    tipo = it.get("tipo", "PROPIA")
+    if tipo == "TERCEROS":
+        producto = _producto(REF_TERCEROS)
+    elif tipo == "FEE":
+        producto = _producto(REF_FEE)
+    else:
+        producto = it.get("articulo_id") or _producto(settings.odoo_producto_ref)
+    vals = {
+        "product_id": producto,
+        "name": it["descripcion"],
+        "product_uom_qty": float(Decimal(str(it["cantidad"]))),
+        "price_unit": float(Decimal(str(it["precio_unitario"]))),
+        "aleste_tipo": tipo.lower(),
+        "aleste_links_trabajos": it.get("links_trabajos") or False,
+    }
+    if tipo == "TERCEROS":
+        # `purchase_price` (módulo sale_margin) es el costo: Odoo calcula el margen con él.
+        vals["purchase_price"] = float(Decimal(str(it["costo_unitario"])))
+        vals["aleste_proveedor_id"] = it["proveedor_id"]
+    return vals
 
 
 def crear_presupuesto(
@@ -72,22 +142,12 @@ def crear_presupuesto(
     """Crea el presupuesto (sale.order en borrador). Idempotente por `ref`
     (campo aleste_ref, único en Odoo): si ya existe, lo devuelve sin duplicar.
 
-    items: [{descripcion, cantidad, precio_unitario, links_trabajos}]"""
+    items: [{tipo, descripcion, cantidad, precio_unitario, links_trabajos,
+             articulo_id (PROPIA), proveedor_id y costo_unitario (TERCEROS)}]"""
     existente = _llamar("sale.order", "search_read", domain=[["aleste_ref", "=", ref]], fields=["name"], limit=1)
     if existente:
         return PresupuestoOdoo(existente[0]["id"], existente[0]["name"], creado=False)
-    producto = _producto_generico()
-    lineas = [
-        [0, 0, {
-            "product_id": producto,
-            "name": it["descripcion"],
-            "product_uom_qty": float(Decimal(str(it["cantidad"]))),
-            "price_unit": float(Decimal(str(it["precio_unitario"]))),
-            "aleste_links_trabajos": it.get("links_trabajos") or False,
-        }]
-        for it in items
-    ]
-    vals = {"partner_id": partner_id, "aleste_ref": ref, "order_line": lineas}
+    vals = {"partner_id": partner_id, "aleste_ref": ref, "order_line": [[0, 0, _linea(it)] for it in items]}
     if nota:
         vals["note"] = "<p>" + nota.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br/>") + "</p>"
     if titulo:

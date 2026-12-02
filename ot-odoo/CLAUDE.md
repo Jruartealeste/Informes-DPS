@@ -107,3 +107,38 @@ del equipo, una guía sin valor hacia afuera: no sale en los presupuestos);
   (ya no hace falta `SYNC_TOKEN`).
 - Pendiente: una tarea que está en un presupuesto debería bloquear "Anular"
   (hoy solo lo bloquea PARA FACTURAR / FACTURADO / CERRADO).
+
+## Tipos de ítem, tarifario, terceros y margen (2026-12-02)
+
+Pedido de Javier (como los rubros de Advertys): los ítems del presupuesto son
+**propios**, **fee** o **de terceros**. Decisiones: el tipo/artículo/proveedor
+viven en el **ítem del presupuesto** (una tarea puede dar varios ítems); el
+tarifario vive en **Odoo**; margen sobre el precio de venta.
+
+- **Propia**: se elige un **artículo del tarifario** (producto de Odoo de la
+  categoría "Tarifario") y trae su precio de lista sin IVA, **modificable** en
+  el ítem. Sin artículo = precio libre.
+- **Fee**: abono, solo descripción y monto.
+- **Terceros**: proveedor (de Odoo), **costo unitario** y precio de venta; se
+  puede cargar el **markup %** (sobre el costo) o el precio y el otro se
+  calcula (el último que se edita manda). **Margen por ítem** = (precio − costo)
+  × cantidad y su % **sobre el precio de venta** (markup 25 % = margen 20 %);
+  el resumen suma el margen de todos los ítems de terceros. Solo terceros tiene
+  costo conocido: en propias y fee no hay margen.
+- Modelo (migración `c4f8a2d6e1b9`): `presupuesto_items.tipo` (PROPIA / FEE /
+  TERCEROS), `articulo_odoo_id`/`articulo_nombre`, `proveedor_odoo_id`/
+  `proveedor_nombre`, `costo_unitario`; propiedades `margen` y `margen_pct`.
+- Al enviar, `odoo_client` arma cada línea según el tipo: propia → el producto
+  del artículo (o `SRV-AGENCIA` si no tiene); fee → `SRV-FEE`; terceros →
+  `SRV-TERCEROS` con `purchase_price` = costo (módulo `sale_margin`, así Odoo
+  calcula el margen) y `aleste_proveedor_id`. Validación: un ítem de terceros
+  sin proveedor o sin costo no se envía.
+- `listar_tarifario()` y `listar_proveedores()` van con caché de 60 s.
+- Tarifario y proveedores se cargan en la pantalla con **pedidos separados**: si
+  falla uno, el otro igual aparece y se avisa.
+- Gotcha de JS ya corregido: la opción del desplegable llevaba `data-precio`,
+  igual que el input de precio, y el precio de lista se escribía en la opción.
+  Ahora es `data-lista` (hay test de regresión).
+- Al **confirmar** el presupuesto en Odoo se generan solas las solicitudes de
+  compra a los proveedores de los ítems de terceros (ver `odoo/CLAUDE.md`,
+  "Compra automática a terceros"). La app no hace nada: es de Odoo.
