@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Acceso directo a la app OT desde el menú de Odoo. En staging apunta a la
+         copia local; en producción hay que cambiar la URL (Ajustes > Técnico >
+         Acciones > Acciones de URL). noupdate: lo editado a mano no se pisa. -->
+    <data noupdate="1">
+        <record id="action_app_ot" model="ir.actions.act_url">
+            <field name="name">App OT (tareas y presupuestos)</field>
+            <field name="url">http://127.0.0.1:8130/</field>
+            <field name="target">new</field>
+        </record>
+        <menuitem id="menu_app_ot" name="App OT" action="action_app_ot" sequence="1" web_icon="base,static/description/icon.png"/>
+    </data>
+</odoo>

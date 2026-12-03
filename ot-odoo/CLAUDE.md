@@ -144,3 +144,9 @@ tarifario vive en **Odoo**; margen sobre el precio de venta.
 - Al **confirmar** el presupuesto en Odoo se generan solas las solicitudes de
   compra a los proveedores de los ítems de terceros (ver `odoo/CLAUDE.md`,
   "Compra automática a terceros"). La app no hace nada: es de Odoo.
+
+## Menú unido con Odoo (2026-12-03)
+
+El menú lateral tiene un acceso **"Odoo"** (`settings.odoo_url`, global `odoo_url`
+en los templates). Odoo tiene el espejo ("App OT") y entra con la misma cuenta de
+Google @aleste.ar: ver `odoo/CLAUDE.md`, "Ingreso con Google".

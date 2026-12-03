@@ -15,6 +15,7 @@ Meta: de la tarea a la factura electrónica de venta, probado de punta a punta.
 - [ ] 1.4 Configurar `l10n_ar_fiscal_ws` (certificado y WS de homologación) — depende de 1.3
 - [ ] 1.5 Probar confirmar presupuesto → factura de venta → CAE de homologación — depende de 1.4
 - [ ] 1.6 Qué vuelve a la app al facturar (número de factura, estado "facturado") para cerrar tareas — depende de 1.5
+- [ ] 1.7 (2026-12-03) Ingreso unificado: módulo `aleste_login` y menú cruzado hechos; faltan el URI de redirección en Google Cloud, crear el usuario en Odoo y probar el ingreso real — *Javier*
 
 ## Fase 2: Datos reales y configuración contable
 Meta: que Odoo tenga lo que hoy está solo en Advertys.

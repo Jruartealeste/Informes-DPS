@@ -6,6 +6,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import and_, case, func, or_, select
 
 from app import vencimientos
+from app.config import settings
 from app.cliente_ctx import CLIENTE_DEFAULT, COOKIE_CLIENTE
 from app.db import get_db
 from app.labels import FACTURACION_OCULTA_DEFAULT
@@ -140,6 +141,8 @@ def static_version(rel_path: str) -> str:
 
 
 templates.env.globals["static_version"] = static_version
+# Acceso directo a Odoo en el menú (mismo ingreso con Google en las dos apps).
+templates.env.globals["odoo_url"] = settings.odoo_url.rstrip("/")
 
 
 def href_externo(valor: str | None) -> str | None:
