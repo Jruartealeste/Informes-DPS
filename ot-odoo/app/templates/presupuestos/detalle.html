@@ -151,8 +151,11 @@
           <textarea name="notas" rows="3" placeholder="Condiciones o aclaraciones (opcional)">{{ p.notas or '' }}</textarea>
         </label>
 
+        {% set n_tareas = p.items | selectattr('tarea') | list | length %}
         <div class="pd-acciones">
-          <button type="submit" name="accion" value="enviar" class="btn btn--primary pd-enviar">Enviar a Odoo</button>
+          <button type="submit" name="accion" value="enviar" class="btn btn--primary pd-enviar"
+                  {% if n_tareas %}data-aviso="{{ 'Se envía a Odoo y la tarea pasa' if n_tareas == 1 else 'Se envía a Odoo y las ' ~ n_tareas ~ ' tareas pasan' }} a FALTA OK CLIENTE. ¿Continuar?"
+                  onclick="if (!confirm(this.dataset.aviso)) event.preventDefault();"{% endif %}>Enviar a Odoo</button>
           <button type="submit" name="accion" value="guardar" class="btn pd-guardar" formnovalidate>Guardar borrador</button>
         </div>
         <button type="submit" form="form-eliminar" class="pd-eliminar">Eliminar presupuesto</button>

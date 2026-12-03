@@ -61,9 +61,10 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
   `ODOO_URL`, `ODOO_API_KEY` (el QA server la lee de `odoo/.env`),
   `ODOO_PRODUCTO_REF` (default `SRV-AGENCIA`).
 - **Tras enviar**: el presupuesto queda EN_ODOO (solo lectura acá, se sigue en
-  Odoo) y sus tareas quedan con `presupuestado = true`. **No se cambia el
-  `estado_facturacion` de las tareas** (supuesto a confirmar con Javier: ¿pasan
-  a FALTA OK CLIENTE al enviar?).
+  Odoo) y sus tareas quedan con `presupuestado = true`. **Las tareas PARA
+  FACTURAR pasan a FALTA OK CLIENTE** (decidido por Javier 2026-12-03): el botón
+  "Enviar a Odoo" avisa con un `confirm` ("las N tareas pasan a FALTA OK
+  CLIENTE") y se puede cancelar; si Odoo falla no cambia nada.
 - Si Odoo está caído o rechaza, el borrador queda intacto y se muestra el
   motivo. Los montos aceptan formato AR (`1.234,56`).
 - Tests: `tests/test_presupuestos.py` (Odoo simulado). Para correr la suite
@@ -105,8 +106,9 @@ del equipo, una guía sin valor hacia afuera: no sale en los presupuestos);
 - Tests: 169 (se borraron los de Estimados, solicitudes de alta, sync y
   catálogo de Advertys). Correr: `../ot/.venv/Scripts/python.exe -m pytest tests`
   (ya no hace falta `SYNC_TOKEN`).
-- Pendiente: una tarea que está en un presupuesto debería bloquear "Anular"
-  (hoy solo lo bloquea PARA FACTURAR / FACTURADO / CERRADO).
+- Una tarea que está en un presupuesto no se puede anular (2026-12-03,
+  `motivo_no_anulable`, vía `Tarea.presupuesto_item`); hay que quitarla del
+  presupuesto primero.
 
 ## Tipos de ítem, tarifario, terceros y margen (2026-12-02)
 

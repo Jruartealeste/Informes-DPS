@@ -194,6 +194,8 @@ def test_enviar_crea_en_odoo_y_marca_tareas(client, db_session, tareas, monkeypa
     p = db_session.get(Presupuesto, p.id)
     assert (p.estado, p.odoo_order_id, p.odoo_name) == (EstadoPresupuesto.EN_ODOO, 77, "S00077")
     assert all(i.tarea.presupuestado for i in p.items)
+    # Al enviar, las tareas pasan a FALTA OK CLIENTE (el aviso con "Cancelar" es en pantalla).
+    assert all(i.tarea.estado_facturacion == EstadoFacturacion.FALTA_OK_CLIENTE for i in p.items)
     assert p.cliente.odoo_partner_id == 9
     # ya en Odoo: no se edita ni se elimina
     assert client.post(f"/presupuestos/{p.id}", data=_form(p)).status_code == 409
@@ -212,6 +214,14 @@ def test_error_de_odoo_deja_el_borrador_y_muestra_el_motivo(client, db_session, 
     assert r.status_code == 422 and "No se pudo conectar con Odoo" in r.text
     db_session.expire_all()
     assert db_session.get(Presupuesto, p.id).estado == EstadoPresupuesto.BORRADOR
+    # Si Odoo falla, las tareas siguen PARA FACTURAR.
+    assert db_session.get(Tarea, tareas[0].id).estado_facturacion == EstadoFacturacion.PARA_FACTURAR
+
+
+def test_boton_enviar_avisa_que_las_tareas_cambian_de_estado(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    html = client.get(f"/presupuestos/{p.id}").text
+    assert "las 2 tareas pasan a FALTA OK CLIENTE" in html and "confirm(this.dataset.aviso)" in html
 
 
 def test_eliminar_borrador_libera_las_tareas(client, db_session, tareas):

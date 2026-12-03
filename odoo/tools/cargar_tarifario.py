@@ -78,7 +78,7 @@ def parsear_precio(valor) -> float:
 
 def slug(nombre: str) -> str:
     base = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().upper()
-    return "TAR-" + re.sub(r"[^A-Z0-9]+", "-", base).strip("-")[:40]
+    return "TAR-" + re.sub(r"[^A-Z0-9]+", "-", base).strip("-")[:70]
 
 
 def leer_archivo(ruta: Path) -> list[tuple[str, str, float]]:

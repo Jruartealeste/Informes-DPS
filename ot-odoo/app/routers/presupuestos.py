@@ -400,6 +400,9 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
     for i in p.items:
         if i.tarea is not None:
             i.tarea.presupuestado = True
+            # El usuario ya lo confirmó en pantalla (aviso con "Cancelar").
+            if i.tarea.estado_facturacion == EstadoFacturacion.PARA_FACTURAR:
+                i.tarea.estado_facturacion = EstadoFacturacion.FALTA_OK_CLIENTE
     return None
 
 

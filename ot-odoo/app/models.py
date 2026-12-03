@@ -227,6 +227,11 @@ class Tarea(Base):
     # Uno o más vínculos (Drive u otros), uno por línea — ver viewmodels.links_de.
     link_drive: Mapped[str | None] = mapped_column(Text)
     presupuestado: Mapped[bool | None] = mapped_column()
+    # Ítem del presupuesto donde está esta tarea (a lo sumo uno: tarea_id es
+    # único). Solo lectura; sirve para bloquear "Anular".
+    presupuesto_item: Mapped["PresupuestoItem | None"] = relationship(
+        viewonly=True, uselist=False, lazy="selectin"
+    )
     estado_tarea: Mapped[EstadoTarea | None] = mapped_column()
     estado_facturacion: Mapped[EstadoFacturacion] = mapped_column(
         default=EstadoFacturacion.SIN_FACTURAR

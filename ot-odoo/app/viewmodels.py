@@ -55,6 +55,11 @@ def motivo_no_anulable(t: Tarea) -> str | None:
         return "Facturada: no se puede anular"
     if t.estado_facturacion == EstadoFacturacion.PARA_FACTURAR:
         return "Para facturar: no se puede anular"
+    if t.presupuesto_item is not None:
+        return (
+            f"Está en el presupuesto #{t.presupuesto_item.presupuesto_id}: "
+            "no se puede anular (quitala del presupuesto primero)"
+        )
     return None
 
 

@@ -1,0 +1,54 @@
+# Plan general: Odoo + app OT (creado 2026-12-03)
+
+**Objetivo:** que ALESTE facture y compre desde Odoo, con la app OT como lugar
+donde el equipo carga tareas y arma presupuestos. Advertys queda solo de
+consulta hasta el corte.
+
+Orden de menor a mayor riesgo: staging y `ot-odoo` primero, producción al final.
+
+## Fase 1: Cerrar el circuito de venta en staging
+Meta: de la tarea a la factura electrónica de venta, probado de punta a punta.
+
+- [x] 1.1 (hecho 2026-12-03) Bloquear "Anular" en tareas que ya están en un presupuesto (`ot-odoo`, con test)
+- [x] 1.2 (hecho 2026-12-03) Al enviar a Odoo las tareas pasan de PARA FACTURAR a FALTA OK CLIENTE, con aviso en pantalla y "Cancelar" antes de enviar
+- [x] 1.3 (hecho 2026-12-03) CUIT 30-71128995-6, RI, domicilio fiscal Roca 3057 Dpto 201, Mar del Plata, Buenos Aires 7600, cargados en la compañía de staging (de la constancia ARCA vigente al 02-01-2027)
+- [ ] 1.4 Configurar `l10n_ar_fiscal_ws` (certificado y WS de homologación) — depende de 1.3
+- [ ] 1.5 Probar confirmar presupuesto → factura de venta → CAE de homologación — depende de 1.4
+- [ ] 1.6 Qué vuelve a la app al facturar (número de factura, estado "facturado") para cerrar tareas — depende de 1.5
+
+## Fase 2: Datos reales y configuración contable
+Meta: que Odoo tenga lo que hoy está solo en Advertys.
+
+- [x] 2.1 (hecho 2026-12-03, 82 artículos; la columna "Costo (ARS)" del sheet es PRECIO de venta, confirmado por Javier; faltan decidir las 4 filas de OTROS) Cargar el tarifario real con `cargar_tarifario.py`
+- [ ] 2.2 Decidir contra qué se imputa la analítica (presupuesto, OT interna u otro) y ajustar `cargar_datos_staging.py` — *decisión de Javier*
+- [ ] 2.3 Cuentas de gasto por categoría de producto y traducción del plan de cuentas
+- [ ] 2.4 Régimen de Ganancias por proveedor (78, 94, 116, etc.)
+- [x] 2.5 (2026-12-03) Cierre de ejercicio: mes 6 (30 de junio), según la constancia ARCA. Corte de libros natural: 1/7 (el próximo, 1/7/2027)
+
+## Fase 3: Compras y pagos reales
+Meta: el circuito de compras ya probado, con datos y reglas definitivas.
+
+- [ ] 3.1 Usuario técnico de Odoo con permisos mínimos y su propia API key
+- [ ] 3.2 Probar el circuito desde una solicitud de compra generada por un presupuesto de terceros (factura de compra → orden de pago con retención) — depende de 2.3, 2.4
+- [ ] 3.3 Decidir fuente de verdad de proveedores, OC y pagos — *decisión de Javier*
+
+## Fase 4: Pase a producción
+Meta: la app `ot/` real con Presupuestos, sin romper nada.
+
+- [ ] 4.1 Resguardar datos de Estimados y OT de sistema en Neon (antes de la migración irreversible)
+- [ ] 4.2 Comparar `ot` con `ot-odoo` (`git diff --no-index`) y pasar los cambios a mano — depende de Fases 1 a 3
+- [ ] 4.3 Migrar prod **antes** del push y desplegar — depende de 4.1, 4.2
+- [ ] 4.4 Odoo en un servidor accesible para la app (hoy solo localhost) — *decisión de hosting*
+- [ ] 4.5 Carga en paralelo con Advertys y corte de libros — depende de 2.5
+
+## Fase 5: Medios y retiro de Advertys
+Meta: reemplazo total. Medios (bruto/neto) es lo más específico de Advertys y va al final.
+
+- [ ] 5.1 Relevar cómo se maneja Medios hoy
+- [ ] 5.2 Diseñar el circuito en Odoo y la app
+- [ ] 5.3 Desarrollo y prueba
+- [ ] 5.4 Apagar `informes/` y los skills de Advertys
+
+## Datos que faltan de Javier
+Estado al enviar (1.2), CUIT y datos fiscales (1.3), archivo del tarifario (2.1),
+criterio de analítica (2.2), fecha de cierre de ejercicio (2.5).

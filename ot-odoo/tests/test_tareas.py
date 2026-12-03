@@ -208,6 +208,32 @@ def test_no_se_puede_anular_tarea_facturada_ni_para_facturar(client, db_session)
         assert "no se puede anular" in r.text and "disabled" in r.text
 
 
+def test_no_se_puede_anular_tarea_que_esta_en_un_presupuesto(client, db_session):
+    from app.models import Presupuesto, PresupuestoItem
+
+    # SIN_FACTURAR a propósito: el bloqueo no depende del estado de facturación.
+    tarea_id = _tarea_con_facturacion(db_session, "4263", EstadoFacturacion.SIN_FACTURAR)
+    cliente = db_session.query(Cliente).filter_by(nombre="ALUAR").one()
+    p = Presupuesto(cliente_id=cliente.id)
+    db_session.add(p)
+    db_session.flush()
+    item = PresupuestoItem(presupuesto_id=p.id, tarea_id=tarea_id, descripcion="x")
+    db_session.add(item)
+    db_session.commit()
+
+    assert client.post(f"/tareas/{tarea_id}/anular").status_code == 409
+    db_session.expire_all()
+    assert db_session.get(Tarea, tarea_id).estado_tarea == EstadoTarea.APROBADO
+    r = client.get(f"/tareas/{tarea_id}")
+    assert "presupuesto" in r.text and "no se puede anular" in r.text and "disabled" in r.text
+
+    # Al quitarla del presupuesto vuelve a poder anularse.
+    db_session.delete(db_session.get(PresupuestoItem, item.id))
+    db_session.commit()
+    db_session.expire_all()
+    assert client.post(f"/tareas/{tarea_id}/anular").status_code == 200
+
+
 def test_se_puede_anular_tarea_finalizada_con_advertencia(client, db_session):
     tarea_id = _tarea_con_facturacion(
         db_session, "4262", EstadoFacturacion.SIN_FACTURAR, estado=EstadoTarea.FINALIZADO

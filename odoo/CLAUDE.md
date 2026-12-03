@@ -171,8 +171,12 @@ docker compose down -v          # borrar TODO (base incluida)
     definir cuentas de costo de servicios por categoría de producto.
   - El plan de cuentas quedó en inglés pese a la base en es_AR — cargar
     traducciones de l10n_ar.
-  - CUIT de la compañía sin cargar (no bloqueó facturas de compra ni pagos;
-    sí va a bloquear factura electrónica de venta).
+  - ~~CUIT de la compañía sin cargar~~: cargado 2026-12-03 desde la constancia
+    ARCA (CUIT 30-71128995-6, RI, Roca 3057 Dpto 201, Mar del Plata, Buenos
+    Aires 7600; actividad 731009; agente de retención SICORE Ganancias 94;
+    **cierre de ejercicio: 30 de junio**). Falta para la factura electrónica:
+    certificado digital y clave de ARCA (WS de homologación) en
+    `l10n_ar_fiscal_ws`, puntos de venta y fecha de inicio de actividades.
 - Próximo paso tras levantar: probar a mano proveedor → OC → factura de
   compra → orden de pago con retenciones (punto 6 del research). Si el
   circuito no cierra, no seguir con la integración.
@@ -212,7 +216,13 @@ docker compose down -v          # borrar TODO (base incluida)
   archivo.csv|.xlsx` (columnas `codigo` opcional, `articulo`, `precio`;
   idempotente: actualiza nombre y precio por código). `--ejemplo` crea 3
   artículos de muestra (`TAR-EJ-00x`, **precios inventados, no reales**).
-  **Pendiente: cargar el tarifario real (Javier pasa el archivo).** `.xlsx`
+  **2026-12-03: cargado el tarifario real** (Google Sheet "TARIFARIO", hoja
+  "1. TARIFARIO 10/2026", 82 artículos nombrados "Categoría - Ítem"; el sheet usa
+  formato US `182,113.00`; su columna "Costo (ARS)" es en realidad el PRECIO de
+  venta sin IVA, confirmado por Javier; se pasó a CSV con punto decimal antes de cargar). Quedaron
+  afuera las 4 filas de OTROS (Varios, Honorarios, Radio, Producción Video: precio 0 o
+  con multiplicador). Los `TAR-EJ-00x` de ejemplo siguen en la base. El código sale
+  del nombre (`slug`, ahora hasta 70 caracteres para que no choquen). `.xlsx`
   necesita `openpyxl`; si no está, exportar a CSV.
 - Productos genéricos (los crea `cargar_datos_staging.py`): `SRV-AGENCIA`,
   `SRV-FEE`, `SRV-TERCEROS`.
