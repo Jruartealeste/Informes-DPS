@@ -628,7 +628,7 @@ def main(argv=None):
     if sembrados:
         print(f"Cache vacia: sembrada con {sembrados} facturas de la corrida anterior.")
 
-    pol = cc.Politica(congelar_mes_cerrado=True, dias_recientes=DIAS_RECIENTES, reintentar_sin_ok=True)
+    pol = cc.Politica(congelar_mes_cerrado=True, dias_recientes=DIAS_RECIENTES, reintentar_sin_ok=True, reintento_sin_ok_dias=3)
     a_visitar, saltados, motivos = cc.seleccionar(candidatos, cache, pol, completo=args.completo)
     print(f"{len(candidatos)} facturas: {len(a_visitar)} a revisar, {len(saltados)} salteadas por cache. Motivos: {motivos}")
 

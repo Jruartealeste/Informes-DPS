@@ -117,6 +117,7 @@ class Politica:
     congelar_mes_cerrado: bool = True      # recibos/facturas: si; OC/OP: no
     dias_recientes: int | None = None      # recrawlear siempre si fecha >= hoy-N
     reintentar_sin_ok: bool = False        # item cacheado sin resultado util -> reintentar
+    reintento_sin_ok_dias: int = 0         # ...pero solo si el ultimo crawl tiene >= N dias (0 = siempre)
     dia_cierre: int = DIA_CIERRE
 
 
@@ -137,6 +138,10 @@ def decidir(cand: Candidato, entrada: EntradaCache | None, politica: Politica,
     if cand.firma and cand.firma != (entrada.firma or ""):
         return True, "firma cambio"
     if politica.reintentar_sin_ok and not entrada.n_ok:
+        if politica.reintento_sin_ok_dias:
+            crawl = _a_fecha(entrada.fecha_crawl)
+            if crawl is not None and crawl > hoy - timedelta(days=politica.reintento_sin_ok_dias):
+                return False, "sin resultado (reciente)"
         return True, "sin resultado util"
     return False, "vigente"
 
