@@ -19,6 +19,9 @@ CATEGORIA_TARIFARIO = "Tarifario"
 # tarifario (los crea odoo/tools/cargar_datos_staging.py).
 REF_FEE = "SRV-FEE"
 REF_TERCEROS = "SRV-TERCEROS"
+# Plan analítico con una cuenta por OT interna: la rentabilidad por OT sale de ahí
+# (como en Advertys, donde la OT agrupa los estimados). Lo crea la app si falta.
+PLAN_OT_INTERNAS = "OT internas"
 _TTL = 60  # segundos: tarifario y proveedores cambian poco, no se piden en cada pantalla
 _cache: dict[str, tuple[float, object]] = {}
 
@@ -113,7 +116,7 @@ def _producto(ref: str) -> int:
     return _con_cache("producto:" + ref, pedir)
 
 
-def _linea(it: dict) -> dict:
+def _linea(it: dict, cuenta_analitica: int | None = None) -> dict:
     tipo = it.get("tipo", "PROPIA")
     if tipo == "TERCEROS":
         producto = _producto(REF_TERCEROS)
@@ -129,11 +132,42 @@ def _linea(it: dict) -> dict:
         "aleste_tipo": tipo.lower(),
         "aleste_links_trabajos": it.get("links_trabajos") or False,
     }
+    if cuenta_analitica:
+        # Va en la línea de venta y viaja a la compra (sale_purchase) y a la factura.
+        vals["analytic_distribution"] = {str(cuenta_analitica): 100}
     if tipo == "TERCEROS":
         # `purchase_price` (módulo sale_margin) es el costo: Odoo calcula el margen con él.
         vals["purchase_price"] = float(Decimal(str(it["costo_unitario"])))
         vals["aleste_proveedor_id"] = it["proveedor_id"]
     return vals
+
+
+def _plan_ot_internas() -> int:
+    def pedir():
+        ids = _llamar("account.analytic.plan", "search", domain=[["name", "=", PLAN_OT_INTERNAS]], limit=1)
+        if ids:
+            return ids[0]
+        return _llamar("account.analytic.plan", "create", vals_list=[{"name": PLAN_OT_INTERNAS}])[0]
+
+    return _con_cache("plan_ot", pedir)
+
+
+def cuenta_analitica_ot(ot: dict, partner_id: int | None = None) -> int:
+    """Cuenta analítica de una OT interna (get-or-create por `aleste_ref`, único
+    en Odoo: un reintento no duplica). ot: {id, numero, titulo}."""
+    ref = f"OT-INT-{ot['id']}"
+    # active_test=False: una cuenta archivada (OT cerrada) se reusa, no se duplica (el ref es único).
+    existente = _llamar(
+        "account.analytic.account", "search", domain=[["aleste_ref", "=", ref]], limit=1,
+        context={"active_test": False},
+    )
+    if existente:
+        return existente[0]
+    nombre = f"OT {ot['numero']}" + (f" - {ot['titulo']}" if ot.get("titulo") else "")
+    vals = {"name": nombre[:200], "plan_id": _plan_ot_internas(), "aleste_ref": ref}
+    if partner_id:
+        vals["partner_id"] = partner_id
+    return _llamar("account.analytic.account", "create", vals_list=[vals])[0]
 
 
 def crear_presupuesto(
@@ -143,11 +177,19 @@ def crear_presupuesto(
     (campo aleste_ref, único en Odoo): si ya existe, lo devuelve sin duplicar.
 
     items: [{tipo, descripcion, cantidad, precio_unitario, links_trabajos,
-             articulo_id (PROPIA), proveedor_id y costo_unitario (TERCEROS)}]"""
+             articulo_id (PROPIA), proveedor_id y costo_unitario (TERCEROS),
+             ot_interna {id, numero, titulo}: cuenta analítica de la línea}]"""
     existente = _llamar("sale.order", "search_read", domain=[["aleste_ref", "=", ref]], fields=["name"], limit=1)
     if existente:
         return PresupuestoOdoo(existente[0]["id"], existente[0]["name"], creado=False)
-    vals = {"partner_id": partner_id, "aleste_ref": ref, "order_line": [[0, 0, _linea(it)] for it in items]}
+    cuentas: dict[int, int] = {}
+    lineas = []
+    for it in items:
+        ot = it.get("ot_interna")
+        if ot and ot["id"] not in cuentas:
+            cuentas[ot["id"]] = cuenta_analitica_ot(ot, partner_id)
+        lineas.append([0, 0, _linea(it, cuentas.get(ot["id"]) if ot else None)])
+    vals = {"partner_id": partner_id, "aleste_ref": ref, "order_line": lineas}
     if nota:
         vals["note"] = "<p>" + nota.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br/>") + "</p>"
     if titulo:

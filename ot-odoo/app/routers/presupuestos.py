@@ -21,6 +21,7 @@ from app.db import get_db
 from app.labels import TIPO_TAREA_LABELS
 from app.models import (
     EstadoFacturacion,
+    EstadoOtInterna,
     EstadoPresupuesto,
     EstadoTarea,
     OtInterna,
@@ -206,6 +207,7 @@ def crear(request: Request, tarea_id: list[int] = Form(default=[]), db: Session 
         p.items.append(
             PresupuestoItem(
                 tarea_id=t.id,
+                ot_interna_id=t.ot_interna_id,
                 orden=orden,
                 descripcion=t.detalle,
                 links_trabajos=normalizar_links(t.link_drive),
@@ -248,6 +250,7 @@ def _render_detalle(request: Request, db: Session, p: Presupuesto, error: str | 
             "aviso_odoo": aviso_odoo,
             "error": error,
             "links_de": _links_de,
+            "ots": _ots_del_cliente(db, p.cliente_id) if p.estado == EstadoPresupuesto.BORRADOR else [],
             "odoo_url": settings.odoo_url.rstrip("/"),
             **_ctx_base(request),
         },
@@ -278,12 +281,13 @@ def guardar(
     articulo_id: list[str] = Form(default=[]),
     proveedor_id: list[str] = Form(default=[]),
     costo: list[str] = Form(default=[]),
+    ot_interna: list[str] = Form(default=[]),
 ):
     p = _presupuesto_o_404(db, presupuesto_id)
     if p.estado != EstadoPresupuesto.BORRADOR:
         raise HTTPException(409, "El presupuesto ya está en Odoo: no se puede editar desde acá.")
     if not (len(item_id) == len(descripcion) == len(cantidad) == len(precio) == len(links)
-            == len(tipo) == len(articulo_id) == len(proveedor_id) == len(costo)):
+            == len(tipo) == len(articulo_id) == len(proveedor_id) == len(costo) == len(ot_interna)):
         raise HTTPException(422, "Formulario inconsistente.")
 
     p.titulo = titulo.strip() or None
@@ -301,6 +305,7 @@ def guardar(
         it.precio_unitario = parsear_monto(precio[i], "precio")
         it.links_trabajos = normalizar_links(links[i])
         _aplicar_tipo(it, tipo[i], articulo_id[i], proveedor_id[i], costo[i], catalogo)
+        _aplicar_ot(db, p, it, ot_interna[i])
 
     if accion == "agregar":
         p.items.append(PresupuestoItem(orden=len(p.items), descripcion="Nuevo ítem", cantidad=1, precio_unitario=0))
@@ -360,6 +365,32 @@ def _aplicar_tipo(it: PresupuestoItem, tipo: str, articulo_id: str, proveedor_id
         it.proveedor_odoo_id = it.proveedor_nombre = it.costo_unitario = None
 
 
+def _ots_del_cliente(db: Session, cliente_id: int) -> list[OtInterna]:
+    return list(
+        db.scalars(
+            select(OtInterna)
+            .where(OtInterna.cliente_id == cliente_id, OtInterna.estado == EstadoOtInterna.ABIERTA)
+            .order_by(OtInterna.id.desc())
+        )
+    )
+
+
+def _aplicar_ot(db: Session, p: Presupuesto, it: PresupuestoItem, valor: str) -> None:
+    """OT interna del ítem: tiene que ser del mismo anunciante que el presupuesto.
+    Un ítem de tarea no cambia de OT (hereda la de su tarea)."""
+    if it.tarea is not None:
+        it.ot_interna_id = it.tarea.ot_interna_id
+        return
+    nueva = _a_id(valor)
+    if nueva is None:
+        it.ot_interna_id = None
+        return
+    ot = db.get(OtInterna, nueva)
+    if ot is None or ot.cliente_id != p.cliente_id:
+        raise HTTPException(422, "La OT interna elegida no es del anunciante del presupuesto.")
+    it.ot_interna_id = ot.id
+
+
 def _enviar_a_odoo(p: Presupuesto) -> str | None:
     """Crea el presupuesto en Odoo. Devuelve un mensaje de error o None si salió bien."""
     if not p.items:
@@ -367,6 +398,8 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
     if any(not i.descripcion for i in p.items):
         return "Hay ítems sin descripción."
     for n, i in enumerate(p.items, 1):
+        if i.ot_interna is None:
+            return f"El ítem {n} no tiene OT interna: elegí a qué OT se imputa (así Odoo calcula la rentabilidad por OT)."
         if i.tipo == TipoItem.TERCEROS and (i.proveedor_odoo_id is None or i.costo_unitario is None):
             return f"El ítem {n} es de terceros: falta elegir el proveedor y cargar el costo."
     if p.cliente.odoo_partner_id is None:
@@ -385,6 +418,11 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
                     "articulo_id": i.articulo_odoo_id,
                     "proveedor_id": i.proveedor_odoo_id,
                     "costo_unitario": i.costo_unitario,
+                    "ot_interna": {
+                        "id": i.ot_interna.id,
+                        "numero": i.ot_interna.numero_interno,
+                        "titulo": i.ot_interna.titulo,
+                    },
                 }
                 for i in p.items
             ],

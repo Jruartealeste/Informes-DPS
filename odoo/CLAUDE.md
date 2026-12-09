@@ -319,3 +319,41 @@ de Odoo en Google Cloud).
   de la app no cierra Odoo.
 - El aviso de rechazo del login (usuario inexistente, token vencido o reusado) se
   verificó en el HTML de `/web/login`.
+
+## Analítica por OT interna (2.2, decidido 2026-12-09)
+
+Decidido con Javier, **igual que Advertys**: allá la OT es el contenedor (anunciante,
+marca, producto, rentabilidad teórica y real) y de ella cuelgan los Estimados de
+Costo (~3,7 por OT), de los que cuelgan las OC y las facturas; la rentabilidad se
+calcula por estimado y se suma en la OT. Equivalencia acá: Estimado = presupuesto
+(`sale.order`, ya enlazado a sus compras y facturas), OT = **OT interna** de la app.
+
+- **Una cuenta analítica por OT interna**, en el plan nuevo **"OT internas"** (el plan
+  viejo "Órdenes de Trabajo", con una cuenta por OT de Advertys, queda solo para los
+  datos de prueba de `cargar_datos_staging.py`; archivarlo al cortar con Advertys).
+  Nombre `OT <número> - <título>`, con el anunciante como partner.
+- `aleste_presupuesto` 19.0.1.3.0: `account.analytic.account.aleste_ref` (único,
+  `OT-INT-<id>`), para que un reintento no duplique la cuenta.
+- La app (`odoo_client.cuenta_analitica_ot`) crea la cuenta (y el plan) si falta, al
+  enviar el presupuesto, y pone `analytic_distribution` = 100 % en **cada línea** de
+  venta. Un presupuesto puede mezclar OT: cada línea lleva la suya.
+- **Cada ítem exige OT interna** para enviarse. Los de tarea la heredan; fee y terceros
+  cargados a mano la eligen en el ítem (solo OT abiertas del mismo anunciante).
+- Probado contra Odoo real (S00009, dos OT, ya cancelado; las cuentas de prueba se
+  borraron): la cuenta de cada línea llegó a la solicitud de compra (aun con dos OT en
+  la misma RFQ) y a la línea de la factura de venta; el reintento no duplicó
+  presupuesto ni cuentas.
+- **Contabilidad analítica activa**: `aleste_presupuesto` 19.0.1.3.1 la activa solo
+  (función en `data/analytic_data.xml` que suma `analytic.group_analytic_accounting` a
+  `base.group_user`; no sirve un `<record>` porque `base.group_user` es noupdate).
+  Verificado: sin eso la API da 403 en `account.analytic.plan`; tras `-u` vuelve. Antes
+  solo la activaba el script de datos de prueba.
+- Las cuentas **archivadas** también se reusan (búsqueda con `active_test=False`). Para
+  borrar una cuenta de prueba usar `unlink`, no archivar: el ref único la dejaría
+  ocupada para siempre.
+- La cuenta guarda el nombre de la OT al crearse y **no sigue** cambios posteriores del
+  título. Tras un `qa_server --reset` los ids de OT vuelven a empezar: limpiar las
+  cuentas del plan "OT internas" y los `aleste_ref` viejos (pasa igual con `OT-APP-<id>`).
+- El usuario técnico de la integración (3.1) necesita crear cuentas y planes analíticos.
+- Pendiente (otra tarea): los presupuestos ya enviados antes (S00004 a S00008 y similares)
+  no tienen analítica; no se retroalimentan.

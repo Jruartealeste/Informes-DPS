@@ -172,6 +172,9 @@ class PresupuestoItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     presupuesto_id: Mapped[int] = mapped_column(ForeignKey("presupuestos.id", ondelete="CASCADE"))
     tarea_id: Mapped[int | None] = mapped_column(ForeignKey("tareas.id"))
+    # OT interna a la que se imputa el ítem (cuenta analítica en Odoo). Los
+    # ítems de tarea la heredan; fee y terceros cargados a mano la eligen.
+    ot_interna_id: Mapped[int | None] = mapped_column(ForeignKey("ot_interna.id"))
     orden: Mapped[int] = mapped_column(default=0, server_default="0")
     descripcion: Mapped[str] = mapped_column(Text)
     cantidad: Mapped[float] = mapped_column(Numeric(12, 2), default=1, server_default="1")
@@ -191,6 +194,7 @@ class PresupuestoItem(Base):
 
     presupuesto: Mapped["Presupuesto"] = relationship(back_populates="items")
     tarea: Mapped["Tarea | None"] = relationship()
+    ot_interna: Mapped["OtInterna | None"] = relationship()
 
     @property
     def importe(self):

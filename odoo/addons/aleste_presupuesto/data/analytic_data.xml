@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Contabilidad analítica activa (lo mismo que Ajustes > Contabilidad analítica):
+         la app crea una cuenta analítica por OT interna y sin esto la API da 403.
+         base.group_user es noupdate, por eso va como función y no como <record>. -->
+    <function model="res.groups" name="write"
+              eval="[[ref('base.group_user')], {'implied_ids': [(4, ref('analytic.group_analytic_accounting'))]}]"/>
+</odoo>

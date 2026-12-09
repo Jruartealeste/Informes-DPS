@@ -166,3 +166,11 @@ abren solas con la misma cuenta de Google, no una sesión compartida.
 sesión de la app a Odoo con un token firmado; los links "Odoo" de la barra y "Abrir
 en Odoo" pasan por ahí. Requiere `SSO_ODOO_SECRET` (igual a `ALESTE_SSO_SECRET` de
 `odoo/.env`). Detalle del lado de Odoo en `odoo/CLAUDE.md`.
+
+## OT interna por ítem = cuenta analítica (2026-12-09)
+
+`PresupuestoItem.ot_interna_id` (migración `d5a9c3e7f1b2`, rellena los ítems de tarea).
+Los de tarea heredan la OT de su tarea; los sueltos la eligen en el detalle (select de
+OT abiertas del anunciante) y **no se envía a Odoo si falta**. Al enviar, el cliente
+crea/reusa la cuenta analítica de cada OT y la pone en la línea. Detalle en
+`odoo/CLAUDE.md`.

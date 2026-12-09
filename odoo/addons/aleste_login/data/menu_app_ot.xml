@@ -9,6 +9,6 @@
             <field name="url">http://127.0.0.1:8130/</field>
             <field name="target">new</field>
         </record>
-        <menuitem id="menu_app_ot" name="App OT" action="action_app_ot" sequence="1" web_icon="base,static/description/icon.png"/>
+        <menuitem id="menu_app_ot" name="App OT" action="action_app_ot" sequence="900" web_icon="base,static/description/icon.png"/>
     </data>
 </odoo>

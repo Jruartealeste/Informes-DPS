@@ -47,7 +47,20 @@
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
           </div>
-          {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>{% endif %}
+          {% if it.tarea %}
+          <p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>
+          <input type="hidden" name="ot_interna" value="{{ it.ot_interna_id or '' }}">
+          {% else %}
+          <label class="pd-campo-bloque pd-ot">
+            <span>OT interna a la que se imputa</span>
+            <select name="ot_interna" required>
+              <option value="">Elegí la OT…</option>
+              {% set oids = ots | map(attribute='id') | list %}
+              {% if it.ot_interna and it.ot_interna_id not in oids %}<option value="{{ it.ot_interna_id }}" selected>OT {{ it.ot_interna.numero_interno }}</option>{% endif %}
+              {% for o in ots %}<option value="{{ o.id }}"{{ ' selected' if it.ot_interna_id == o.id }}>OT {{ o.numero_interno }}{{ ' · ' ~ o.titulo if o.titulo }}</option>{% endfor %}
+            </select>
+          </label>
+          {% endif %}
 
           <div class="pd-tipos" role="radiogroup" aria-label="Tipo de servicio del ítem {{ loop.index }}">
             {% for valor, label in tipos %}
@@ -292,7 +305,8 @@
         {% for it in p.items %}
         <li class="pd-item">
           <p class="pd-desc-fija">{{ it.descripcion }}</p>
-          {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>{% endif %}
+          {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>
+          {% elif it.ot_interna %}<p class="pd-item__origen">Imputado a la OT {{ it.ot_interna.numero_interno }}</p>{% endif %}
           <p class="pd-item__origen">
             <span class="pd-tipo-fijo">{{ {'PROPIA': 'Propia', 'FEE': 'Fee', 'TERCEROS': 'Terceros'}[it.tipo.value] }}</span>
             {% if it.tipo.value == 'PROPIA' and it.articulo_nombre %} · {{ it.articulo_nombre }}{% endif %}

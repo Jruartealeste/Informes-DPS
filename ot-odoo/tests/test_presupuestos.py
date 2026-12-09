@@ -135,6 +135,7 @@ def _form(p, **extra):
         "articulo_id": ["" for _ in p.items],
         "proveedor_id": ["" for _ in p.items],
         "costo": ["" for _ in p.items],
+        "ot_interna": ["" for _ in p.items],
     }
     data.update(extra)
     return data
@@ -333,3 +334,93 @@ def test_opciones_del_tarifario_no_usan_el_atributo_del_campo_de_precio(client, 
     assert 'data-lista="120000.0"' in html
     assert not re.search(r"<option[^>]*data-precio", html)
     assert len(re.findall(r"<input[^>]*data-precio", html)) == 1
+
+
+# --- OT interna por ítem = cuenta analítica en Odoo (2.2, 2026-12-09) ---
+
+def test_los_items_de_tarea_heredan_la_ot_interna(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    assert [i.ot_interna_id for i in p.items] == [tareas[0].ot_interna_id] * 2
+
+
+def test_enviar_manda_la_ot_interna_de_cada_item(client, db_session, tareas, monkeypatch):
+    recibido = {}
+    monkeypatch.setattr(
+        odoo_client, "crear_presupuesto",
+        lambda **k: recibido.update(k) or odoo_client.PresupuestoOdoo(id=5, name="S5", creado=True),
+    )
+    p = _armar(client, db_session, [tareas[0].id])
+    r = client.post(f"/presupuestos/{p.id}", data=_form(p, accion="enviar", odoo_partner_id="9"), follow_redirects=False)
+    assert r.status_code == 303
+    ot = recibido["items"][0]["ot_interna"]
+    assert ot == {"id": tareas[0].ot_interna_id, "numero": "200", "titulo": "OT 200"}
+
+
+def test_item_suelto_sin_ot_interna_no_se_envia(client, db_session, tareas, monkeypatch):
+    llamado = []
+    monkeypatch.setattr(odoo_client, "crear_presupuesto", lambda **k: llamado.append(k))
+    p = _armar(client, db_session, [tareas[0].id])
+    client.post(f"/presupuestos/{p.id}", data=_form(p, accion="agregar"))
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, p.id)
+    r = client.post(f"/presupuestos/{p.id}", data=_form(p, accion="enviar", odoo_partner_id="9", precio=["1", "1"]))
+    assert r.status_code == 422 and "no tiene OT interna" in r.text and not llamado
+
+
+def test_item_suelto_acepta_ot_del_mismo_anunciante_y_rechaza_otra(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id])
+    client.post(f"/presupuestos/{p.id}", data=_form(p, accion="agregar"))
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, p.id)
+    ot_aluar = tareas[0].ot_interna_id
+    ot_fate = tareas[4].ot_interna_id
+    ok = client.post(f"/presupuestos/{p.id}", data=_form(p, ot_interna=["", str(ot_aluar)], precio=["1", "1"]))
+    assert ok.status_code in (200, 303)
+    db_session.expire_all()
+    assert db_session.get(Presupuesto, p.id).items[1].ot_interna_id == ot_aluar
+    mal = client.post(f"/presupuestos/{p.id}", data=_form(p, ot_interna=["", str(ot_fate)], precio=["1", "1"]))
+    assert mal.status_code == 422
+
+
+def test_cuenta_analitica_se_crea_una_vez_por_ot_y_va_en_la_linea(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(odoo_client, "limpiar_cache", odoo_client.limpiar_cache)
+    odoo_client.limpiar_cache()
+
+    def falso(modelo, metodo, **p):
+        llamadas.append((modelo, metodo))
+        if (modelo, metodo) == ("sale.order", "search_read"):
+            return []
+        if (modelo, metodo) == ("account.analytic.account", "search"):
+            return []
+        if (modelo, metodo) == ("account.analytic.plan", "search"):
+            return [3]
+        if (modelo, metodo) == ("account.analytic.account", "create"):
+            falso.vals = p["vals_list"][0]
+            return [41]
+        if (modelo, metodo) == ("sale.order", "create"):
+            falso.orden = p["vals_list"][0]
+            return [9]
+        if (modelo, metodo) == ("sale.order", "read"):
+            return [{"name": "S00009"}]
+        raise AssertionError((modelo, metodo))
+
+    monkeypatch.setattr(odoo_client, "_llamar", falso)
+    monkeypatch.setattr(odoo_client, "_producto", lambda ref: 13)
+    ot = {"id": 7, "numero": "4162", "titulo": "Campaña"}
+    base = {"tipo": "PROPIA", "descripcion": "x", "cantidad": 1, "precio_unitario": 1, "ot_interna": ot}
+    odoo_client.crear_presupuesto("OT-APP-1", 5, [base, dict(base)])
+    assert [c for c in llamadas if c == ("account.analytic.account", "create")] == [("account.analytic.account", "create")]
+    assert falso.vals["aleste_ref"] == "OT-INT-7" and falso.vals["plan_id"] == 3 and falso.vals["partner_id"] == 5
+    assert falso.vals["name"] == "OT 4162 - Campaña"
+    assert all(l[2]["analytic_distribution"] == {"41": 100} for l in falso.orden["order_line"])
+
+
+def test_cuenta_analitica_existente_no_se_duplica(monkeypatch):
+    def falso(modelo, metodo, **p):
+        assert (modelo, metodo) == ("account.analytic.account", "search")
+        assert p["context"] == {"active_test": False}  # también encuentra las archivadas
+        return [88]
+
+    monkeypatch.setattr(odoo_client, "_llamar", falso)
+    assert odoo_client.cuenta_analitica_ot({"id": 7, "numero": "1", "titulo": None}) == 88
