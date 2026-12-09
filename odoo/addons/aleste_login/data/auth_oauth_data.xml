@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Mismo OAuth client de Google que la app OT (ver ot/CLAUDE.md, "Auth").
-         Hay que agregar a sus "URI de redireccionamiento autorizados":
-         <URL de Odoo>/auth_oauth/signin  (staging: http://localhost:8069/auth_oauth/signin). -->
-    <data noupdate="1">
+    <!-- Ya no se ingresa con Google en Odoo (solo desde la app OT, que firma un
+         token; ver controllers/main.py). Se apagan los dos proveedores y se
+         vuelven a apagar en cada actualización (sin noupdate). -->
+    <data>
         <record id="auth_oauth.provider_google" model="auth.oauth.provider">
-            <field name="client_id">966576806339-d0bl0qk8k8m4j3eblv2s9hmm53rcf6ag.apps.googleusercontent.com</field>
-            <field name="body">Ingresar con Google (@aleste.ar)</field>
-            <field name="enabled" eval="True"/>
+            <field name="enabled" eval="False"/>
         </record>
-        <!-- Solo Google: se apaga el ingreso con Odoo.com que viene habilitado. -->
         <record id="auth_oauth.provider_openerp" model="auth.oauth.provider">
             <field name="enabled" eval="False"/>
         </record>

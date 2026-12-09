@@ -12,10 +12,10 @@ Meta: de la tarea a la factura electrónica de venta, probado de punta a punta.
 - [x] 1.1 (hecho 2026-12-03) Bloquear "Anular" en tareas que ya están en un presupuesto (`ot-odoo`, con test)
 - [x] 1.2 (hecho 2026-12-03) Al enviar a Odoo las tareas pasan de PARA FACTURAR a FALTA OK CLIENTE, con aviso en pantalla y "Cancelar" antes de enviar
 - [x] 1.3 (hecho 2026-12-03) CUIT 30-71128995-6, RI, domicilio fiscal Roca 3057 Dpto 201, Mar del Plata, Buenos Aires 7600, cargados en la compañía de staging (de la constancia ARCA vigente al 02-01-2027)
-- [ ] 1.4 Configurar `l10n_ar_fiscal_ws` (certificado y WS de homologación) — depende de 1.3
+- [ ] 1.4 (POSPUESTA por Javier 2026-12-03, junto con 1.5 y 1.6; incluye FCE MiPyme: CBU, tipo de transmisión, si corresponde) Configurar `l10n_ar_fiscal_ws`: alias de homologación y CSR generados en staging (2026-12-03, `odoo/branding/aleste_homologacion.csr`); falta que Javier lo suba a ARCA (WSASS), baje el .crt y lo cargue, y crear el punto de venta electrónico — *Javier*
 - [ ] 1.5 Probar confirmar presupuesto → factura de venta → CAE de homologación — depende de 1.4
 - [ ] 1.6 Qué vuelve a la app al facturar (número de factura, estado "facturado") para cerrar tareas — depende de 1.5
-- [ ] 1.7 (2026-12-03) Ingreso unificado: módulo `aleste_login` y menú cruzado hechos; faltan el URI de redirección en Google Cloud, crear el usuario en Odoo y probar el ingreso real — *Javier*
+- [ ] 1.7 (2026-12-09) Ingreso unificado: Odoo solo se entra por la app OT con token firmado (`aleste_login` 2.0.0), con clave solo el admin; hecho y probado en staging contra Odoo real. Falta probar con tu cuenta real de Google en la app real (no en el servidor de QA) — *Javier*
 
 ## Fase 2: Datos reales y configuración contable
 Meta: que Odoo tenga lo que hoy está solo en Advertys.

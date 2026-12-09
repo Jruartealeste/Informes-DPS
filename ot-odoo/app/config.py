@@ -35,7 +35,13 @@ class Settings(BaseSettings):
     # key, los presupuestos se arman pero no se pueden enviar. Solo acepta
     # Odoo en localhost (ver app/odoo_client.py).
     odoo_url: str = "http://127.0.0.1:8069"
+    # Ingreso unificado con Odoo: sin sesión, /auth/login manda directo a Google
+    # (si ya hay sesión de Google, entra sin pantalla intermedia).
+    login_directo_google: bool = False
     odoo_api_key: str | None = None
+    # Secreto compartido con Odoo (ALESTE_SSO_SECRET) para firmar el token de
+    # ingreso unificado: la app es la única puerta de entrada a Odoo.
+    sso_odoo_secret: str | None = None
     # default_code del producto genérico de Odoo con el que se arman las
     # líneas de los presupuestos (lleva el IVA de venta).
     odoo_producto_ref: str = "SRV-AGENCIA"

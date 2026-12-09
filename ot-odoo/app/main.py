@@ -13,6 +13,7 @@ from app.routers import (
     clientes,
     presupuestos,
     mail,
+    odoo_sso,
     ordenes_trabajo,
     responsables,
     tareas,
@@ -64,3 +65,4 @@ app.include_router(ordenes_trabajo.router_paginas)
 app.include_router(responsables.router)
 app.include_router(mail.router)
 app.include_router(presupuestos.router)
+app.include_router(odoo_sso.router)

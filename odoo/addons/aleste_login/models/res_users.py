@@ -1,25 +1,37 @@
-from odoo import api, models
+from odoo import fields, models
+from odoo.exceptions import AccessDenied
 
-DOMINIO = "aleste.ar"
+from .. import sso
 
 
 class ResUsers(models.Model):
     _inherit = "res.users"
 
-    @api.model
-    def _auth_oauth_signin(self, provider, validation, params):
-        """Deja entrar con Google a un usuario de Odoo ya creado cuyo login es
-        su mail @aleste.ar, sin tener que cargar su ID de Google a mano: la
-        primera vez se vincula por mail (Google verifica el mail). No crea
-        usuarios: quien no existe en Odoo no entra (alta por un administrador)."""
-        uid = validation.get("user_id")
-        ya_vinculado = self.search(
-            [("oauth_uid", "=", uid), ("oauth_provider_id", "=", provider)], limit=1
-        )
-        if not ya_vinculado:
-            email = (validation.get("email") or "").strip().lower()
-            if email.endswith("@" + DOMINIO) and validation.get("email_verified") in (True, "true"):
-                usuario = self.sudo().search([("login", "=ilike", email)], limit=1)
-                if usuario and not usuario.oauth_uid:
-                    usuario.write({"oauth_provider_id": provider, "oauth_uid": uid})
-        return super()._auth_oauth_signin(provider, validation, params)
+    def _check_credentials(self, credential, env):
+        """Acepta el token firmado de la app OT (tipo 'aleste_sso') además de
+        usuario y clave. La firma y el vencimiento se revisan acá; el uso único
+        lo consume el controlador (aleste.sso.jti)."""
+        if credential.get("type") == "aleste_sso":
+            self.ensure_one()
+            payload = sso.validar(credential.get("token"))
+            if not payload or payload["email"].strip().lower() != (self.login or "").strip().lower():
+                raise AccessDenied()
+            return {"uid": self.id, "auth_method": "aleste_sso", "mfa": "default"}
+        if credential.get("type") == "password":
+            # Con clave solo entra el administrador (escape si la app OT está caída);
+            # el resto entra únicamente por la app.
+            self.ensure_one()
+            if not self.sudo().has_group("base.group_system"):
+                raise AccessDenied()
+        return super()._check_credentials(credential, env)
+
+
+class AlesteSsoJti(models.Model):
+    """Tokens de ingreso ya usados: cada token sirve una sola vez."""
+
+    _name = "aleste.sso.jti"
+    _description = "Token de ingreso unificado usado"
+
+    jti = fields.Char(required=True, index=True)
+
+    _jti_unico = models.Constraint("UNIQUE(jti)", "Token ya usado.")

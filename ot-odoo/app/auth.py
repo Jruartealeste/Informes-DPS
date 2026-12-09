@@ -4,6 +4,7 @@ montada en main.py) — nunca se guarda un token de Google en la sesión, solo
 los datos mínimos del usuario ya logueado."""
 
 from datetime import datetime, timezone
+from urllib.parse import quote
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Depends, HTTPException
@@ -122,7 +123,8 @@ class AuthMiddleware:
             request.session.clear()
             login = hx_login = "/auth/login?error=inactivo"
         else:
-            login, hx_login = f"/auth/login?next={request.url.path}", "/auth/login"
+            destino = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+            login, hx_login = f"/auth/login?next={quote(destino, safe='')}", "/auth/login"
 
         if request.headers.get("hx-request") == "true":
             response: Response = Response(status_code=401, headers={"HX-Redirect": hx_login})

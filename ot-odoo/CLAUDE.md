@@ -150,3 +150,19 @@ tarifario vive en **Odoo**; margen sobre el precio de venta.
 El menú lateral tiene un acceso **"Odoo"** (`settings.odoo_url`, global `odoo_url`
 en los templates). Odoo tiene el espejo ("App OT") y entra con la misma cuenta de
 Google @aleste.ar: ver `odoo/CLAUDE.md`, "Ingreso con Google".
+
+## Ingreso directo a Google (2026-12-03)
+
+`LOGIN_DIRECTO_GOOGLE=true` (default false): sin sesión, `/auth/login` redirige a
+`/auth/login/google`, así que con sesión de Google activa se entra sin pantalla
+intermedia. Odoo hace lo mismo (`aleste_login`, controlador `web_login`): entrar
+a uno ya deja adentro del otro. Escapes: `?manual=1` (el logout lo usa, si no
+reingresaría al toque) y cualquier `error`. Son dos sesiones separadas que se
+abren solas con la misma cuenta de Google, no una sesión compartida.
+
+## Ingreso unificado a Odoo (2026-12-09)
+
+`/odoo/ingresar` (`app/routers/odoo_sso.py`, firma en `app/odoo_sso.py`) pasa la
+sesión de la app a Odoo con un token firmado; los links "Odoo" de la barra y "Abrir
+en Odoo" pasan por ahí. Requiere `SSO_ODOO_SECRET` (igual a `ALESTE_SSO_SECRET` de
+`odoo/.env`). Detalle del lado de Odoo en `odoo/CLAUDE.md`.

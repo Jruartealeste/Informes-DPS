@@ -1,6 +1,7 @@
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 from authlib.integrations.starlette_client import OAuthError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -20,6 +21,9 @@ router = APIRouter(prefix="/auth")
 
 @router.get("/login")
 def login(request: Request):
+    q = request.query_params
+    if settings.login_directo_google and not q.get("error") and not q.get("manual"):
+        return RedirectResponse(f"/auth/login/google?{urlencode({'next': q.get('next', '/tareas')})}")
     return templates.TemplateResponse(
         request,
         "auth/login.html",
@@ -114,7 +118,7 @@ def _despachar_mails_con_limite(db: Session) -> None:
 
 @router.get("/login/google")
 async def login_google(request: Request, next: str = "/tareas"):
-    request.session["next"] = next
+    request.session["next"] = _destino_local(next)
     # un "Conectar Gmail" abandonado a mitad no tiene que desviar este login
     request.session.pop("gmail_next", None)
     redirect_uri = request.url_for("auth_callback")
@@ -208,4 +212,5 @@ async def _callback_gmail(request: Request, db: Session) -> RedirectResponse:
 @router.get("/logout")
 def logout(request: Request):
     request.session.clear()
-    return RedirectResponse("/auth/login")
+    # manual=1: sin esto el login directo a Google lo volvería a ingresar al toque
+    return RedirectResponse("/auth/login?manual=1")

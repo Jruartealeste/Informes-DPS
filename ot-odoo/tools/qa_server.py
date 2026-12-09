@@ -66,6 +66,8 @@ if _odoo_env.exists():
     for _l in _odoo_env.read_text(encoding="utf-8").splitlines():
         if _l.startswith("ODOO_API_KEY="):
             os.environ["ODOO_API_KEY"] = _l.split("=", 1)[1].strip()
+        elif _l.startswith("ALESTE_SSO_SECRET="):
+            os.environ["SSO_ODOO_SECRET"] = _l.split("=", 1)[1].strip()
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.models import Cliente, RolUsuario, Usuario  # noqa: E402

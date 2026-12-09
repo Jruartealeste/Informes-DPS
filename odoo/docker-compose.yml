@@ -20,6 +20,9 @@ services:
       HOST: db
       USER: odoo
       PASSWORD: odoo
+      # ingreso unificado con la app OT (aleste_login); valores en odoo/.env
+      ALESTE_SSO_SECRET: ${ALESTE_SSO_SECRET:-}
+      ALESTE_APP_URL: ${ALESTE_APP_URL:-http://127.0.0.1:8130}
     command: ["odoo", "--config=/etc/odoo/odoo.conf"]
     ports:
       - "127.0.0.1:8069:8069"

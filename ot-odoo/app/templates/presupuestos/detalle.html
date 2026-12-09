@@ -324,7 +324,7 @@
           Enviado a Odoo el {{ p.enviado_en.strftime('%d/%m/%Y a las %H:%M') if p.enviado_en }} como <strong>{{ p.odoo_name }}</strong>.
           Desde acá ya no se edita.
         </p>
-        <a href="{{ odoo_url }}/odoo/action-sale.action_quotations_with_onboarding/{{ p.odoo_order_id }}" target="_blank" rel="noopener" class="btn btn--primary pd-enviar">Abrir en Odoo</a>
+        <a href="/odoo/ingresar?next={{ ('/odoo/action-sale.action_quotations_with_onboarding/' ~ p.odoo_order_id)|urlencode }}" target="_blank" rel="noopener" class="btn btn--primary pd-enviar">Abrir en Odoo</a>
         {% if p.notas %}<p class="pd-notas-fijas">{{ p.notas }}</p>{% endif %}
       </div>
     </aside>

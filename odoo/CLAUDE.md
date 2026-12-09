@@ -258,42 +258,64 @@ en una sola solicitud.
 - Las solicitudes quedan en borrador: Compras las revisa/envía/confirma y de ahí
   siguen el circuito ya probado (factura de compra → orden de pago con retención).
 
-## Ingreso con Google, igual que la app OT (2026-12-03)
+## Ingreso con Google en Odoo (2026-12-03) — REEMPLAZADO
 
-Decidido con Javier: **un solo ingreso + menú unido** (siguen siendo dos
-sistemas; no se migra la app OT adentro de Odoo).
+Odoo ya no ingresa con Google ni redirige a Google: ver "Ingreso unificado" más
+abajo (2026-12-09). Se conserva de esa etapa lo que sigue vigente:
 
-- Módulo propio **`addons/aleste_login`** (depende de `auth_oauth`, lo instala
-  `instalar.sh`): habilita el proveedor "Google OAuth2" con **el mismo OAuth
-  client de la app OT** (`AUTH_GOOGLE_CLIENT_ID`), apaga el ingreso con
-  Odoo.com y agrega un menú **"App OT"** que abre la app.
-- **No crea usuarios**: solo entra quien ya existe en Odoo con `login` = su mail
-  `@aleste.ar`. La primera vez el módulo vincula la cuenta de Google por mail
-  (Google verifica el mail y se exige el dominio `aleste.ar`); después entra por
-  ID de Google. Alta de personas = Ajustes > Usuarios, con login = mail.
-- **A mano en Google Cloud Console** (lo hace Javier): agregar al OAuth client
-  los "URI de redireccionamiento autorizados": `http://127.0.0.1:8069/auth_oauth/signin`
-  (el que usa Odoo según `web.base.url`) y, en producción, `<URL de Odoo>/auth_oauth/signin`.
-  Sin eso Google rechaza el ingreso con `redirect_uri_mismatch`.
-- El menú "App OT" apunta a `http://127.0.0.1:8130/` (copia local); en producción
-  cambiar la URL de la acción (Ajustes > Técnico > Acciones de URL).
-- Gotcha: `button_immediate_upgrade` por API no tomó la versión nueva del
-  manifest; actualizar con `docker compose run ... -u aleste_login --stop-after-init`
-  (con `MSYS_NO_PATHCONV=1` en Git Bash).
-- Pendiente: crear en Odoo el usuario de Javier (`javier@aleste.ar`) y probar el
-  ingreso real con Google (requiere el paso de Google Cloud de arriba).
-- **Sin sitio web ni marca Odoo (2026-12-03)**: se desinstaló el módulo `website`
-  (con `website_slides`, `website_mail`, `website_partner`, `website_payment`,
-  `website_profile`, `website_sms`, `web_unsplash`; nada propio dependía de
-  ellos) porque el sitio de ejemplo ("Your Logo", "Enlaces útiles", textos de
-  muestra) molestaba: Odoo es un sistema propio. `aleste_login` 19.0.1.2.0 además
-  saca el "Powered by Odoo" y el enlace al administrador de bases del login y
-  fija `auth_signup.invitation_scope = b2b`: **estaba en `b2c`, o sea cualquiera
-  podía registrarse solo (también con Google)**; ahora solo entran usuarios
-  creados por un administrador. Si algún reinstall vuelve a traer `website`,
-  desinstalarlo de nuevo. Queda el logo de ejemplo en el login: cargar el logo de
-  Aleste en Ajustes > Compañías.
-- **Logo de Aleste (2026-12-03)**: `odoo/branding/logo_aleste.png` (PNG transparente
-  generado desde "Branding ALESTE.pdf") cargado como logo de la compañía en
-  staging; sale en el login, los presupuestos y los PDF. Para repetirlo en otra
-  base: escribirlo en `res.company.logo` (base64) por la API.
+- Sin sitio web ni marca Odoo: módulo `website` desinstalado (si un reinstall lo
+  vuelve a traer, desinstalarlo de nuevo); `aleste_login` saca el "Powered by Odoo"
+  y fija `auth_signup.invitation_scope = b2b` (estaba en `b2c`: cualquiera podía
+  registrarse solo).
+- Logo de Aleste: `odoo/branding/logo_aleste.png` (PNG transparente desde "Branding
+  ALESTE.pdf") cargado como logo de la compañía; sale en el login y los PDF. Para
+  repetirlo en otra base: escribirlo en `res.company.logo` (base64) por la API.
+- Menú "App OT" que abre la app (`http://127.0.0.1:8130/` en staging; en producción
+  cambiar la URL en Ajustes > Técnico > Acciones de URL).
+- Gotcha: `button_immediate_upgrade` por API no toma la versión nueva del manifest;
+  actualizar con `docker compose run --rm --no-deps --entrypoint odoo odoo server
+  -c /etc/odoo/odoo.conf -d aleste_staging -u aleste_login --stop-after-init` (con
+  `MSYS_NO_PATHCONV=1` en Git Bash).
+
+## Ingreso unificado: Odoo solo se entra por la app OT (2026-12-09)
+
+Reemplaza al ingreso con Google propio de Odoo (decidido con Javier: la app OT es
+la única puerta; Odoo ya no habla con Google, no hace falta el URI de redirección
+de Odoo en Google Cloud).
+
+- Flujo: botón "Odoo" de la app → `/odoo/ingresar` (exige sesión de la app) →
+  token firmado (HMAC-SHA256, vence a los 60 s, `jti` de un solo uso) →
+  `<Odoo>/aleste/sso?token=...` → `aleste_login` valida y abre la sesión del
+  usuario cuyo `login` = mail. Formato en `ot-odoo/app/odoo_sso.py` y
+  `addons/aleste_login/sso.py`.
+- Secreto compartido: `ALESTE_SSO_SECRET` en `odoo/.env` (lo genera `instalar.sh`;
+  llega al contenedor por `docker-compose.yml`) = `SSO_ODOO_SECRET` de la app
+  (`qa_server.py` lo lee solo de `odoo/.env`). `ALESTE_APP_URL` = dónde está la app
+  (default `http://127.0.0.1:8130`).
+- Sin sesión, `/web/login` redirige a la app; al salir de Odoo se vuelve a la app.
+  Único escape: `/web/login?manual=1` (usuario y clave, para el admin si la app cae).
+- Los proveedores OAuth (Google y Odoo.com) quedan apagados. **No se crean usuarios
+  solos**: alta a mano en Ajustes > Usuarios, con login = mail `@aleste.ar`; si falta
+  se muestra el aviso en el login. Se pueden dejar sin clave.
+- **Probado contra Odoo real (2026-12-09)**: token válido abre sesión y respeta el
+  `next`; token reusado, firma mala y mail sin usuario en Odoo se rechazan con aviso
+  en el login; sin sesión `/web/login` va a la app; el logout vuelve a la app.
+  Recorrido completo desde la app (`/odoo/ingresar`) verificado en el navegador.
+  Gotcha: el controlador usa el cursor del request (`request.env.cr`), no uno propio
+  (con cursor propio da "Cursor already closed" al guardar la sesión).
+- Usuario de Javier creado en staging: `javier@aleste.ar` (rol Administrador, ventas,
+  compras y contabilidad como administrador); sin clave, entra solo por la app.
+- **Con clave solo entra un administrador** (`base.group_system`, vía
+  `_check_credentials` tipo `password`): `?manual=1` es un escape para el admin si la
+  app cae, no una puerta para el resto. Además `auth_signup.reset_password = False`
+  (`/web/reset_password` da 404): nadie se fija una clave para saltear la app.
+  La API JSON-2 con API key no pasa por ahí y sigue andando (verificado).
+- **Links profundos**: sin sesión, `/web/login?redirect=<ruta>` va a
+  `<app>/odoo/ingresar?next=<ruta>` (validada como ruta local) y vuelve al documento;
+  el middleware de la app ahora conserva `?next=` con query al ir al login.
+- **Altas y bajas**: alta = usuario en Odoo con login = mail `@aleste.ar` (sin clave).
+  **Baja = desactivar en la app Y archivar en Odoo**: cerrar sesión o desactivar a
+  alguien en la app no corta su sesión abierta de Odoo (dura ~una semana), y salir
+  de la app no cierra Odoo.
+- El aviso de rechazo del login (usuario inexistente, token vencido o reusado) se
+  verificó en el HTML de `/web/login`.

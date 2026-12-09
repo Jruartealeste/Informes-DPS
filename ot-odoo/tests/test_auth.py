@@ -67,3 +67,16 @@ def test_login_y_static_accesibles_sin_sesion(client_anonimo):
 def test_ruta_protegida_con_sesion_valida_pasa(client):
     resp = client.get("/tareas")
     assert resp.status_code == 200
+
+
+def test_login_directo_a_google_si_esta_activo(client_anonimo, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "login_directo_google", True)
+    resp = client_anonimo.get("/auth/login?next=/presupuestos", follow_redirects=False)
+    assert resp.status_code in (302, 307)
+    assert resp.headers["location"].startswith("/auth/login/google?next=%2Fpresupuestos")
+    # con error o manual=1 muestra la pantalla (evita bucle tras cerrar sesión)
+    assert client_anonimo.get("/auth/login?manual=1", follow_redirects=False).status_code == 200
+    assert client_anonimo.get("/auth/login?error=dominio", follow_redirects=False).status_code == 200
+    assert client_anonimo.get("/auth/logout", follow_redirects=False).headers["location"] == "/auth/login?manual=1"

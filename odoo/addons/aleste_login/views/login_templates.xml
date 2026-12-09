@@ -10,4 +10,8 @@
          (con "b2c" cualquiera podía registrarse, también con Google). -->
     <function model="ir.config_parameter" name="set_param"
               eval="('auth_signup.invitation_scope', 'b2b')"/>
+
+    <!-- Sin "olvidé mi clave": nadie se fija una clave para saltear la app. -->
+    <function model="ir.config_parameter" name="set_param"
+              eval="('auth_signup.reset_password', 'False')"/>
 </odoo>

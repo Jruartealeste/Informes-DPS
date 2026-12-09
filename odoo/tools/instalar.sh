@@ -15,6 +15,12 @@ if [ ! -f .env ]; then
   printf 'ODOO_ADMIN_PASSWD=%s\nODOO_ADMIN_USER=admin\nODOO_ADMIN_PASSWORD=%s\n' "$(gen)" "$(gen)" > .env
   echo "Generado odoo/.env (contraseña maestra + usuario admin de la base)"
 fi
+# Secreto del ingreso unificado con la app OT (mismo valor en SSO_ODOO_SECRET de la app).
+if ! grep -q '^ALESTE_SSO_SECRET=' .env; then
+  printf 'ALESTE_SSO_SECRET=%s
+' "$(python -c "import secrets; print(secrets.token_hex(32))")" >> .env
+  echo "Agregado ALESTE_SSO_SECRET a odoo/.env: copiarlo a SSO_ODOO_SECRET de la app OT"
+fi
 set -a; . ./.env; set +a
 
 # 2. config/odoo.conf a partir de la plantilla.
