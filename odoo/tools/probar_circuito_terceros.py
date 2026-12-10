@@ -11,7 +11,8 @@ orden de pago con retención de Ganancias.
      (2 % sobre base - mínimo no sujeto), factura pagada.
   5. Se factura la venta y la analítica de la OT da la ganancia (venta - costo).
 
-El proveedor es NUEVO en cada corrida (CUIT ficticio válido, se archiva al final). Deja
+Se corre dos veces: proveedor RI (IVA 21 %, retención 94) y monotributista (Factura C, sin
+retención). El proveedor es NUEVO en cada corrida (CUIT ficticio válido, se archiva al final). Deja
 postedas una factura de venta y una de compra con su pago en staging, y la OT de prueba
 OT-INT-9xxx: correrlo solo mientras el diario de ventas no sea electrónico (con la 1.4
 pediría un CAE). Los valores esperados dependen de la tasa y el mínimo del ADHOC fijado
@@ -84,17 +85,19 @@ def cuit_valido(prefijo: str, serie: int) -> str:
 tag = int(time.time()) % 10_000_000
 
 
-def proveedor_nuevo() -> int:
-    resp = L("l10n_ar.afip.responsibility.type", "search", domain=[["code", "=", "1"]], limit=1)[0]
+def proveedor_nuevo(mono: bool = False) -> int:
+    """RI con régimen 94, o monotributista con "no retiene" (0 %)."""
+    resp = L("l10n_ar.afip.responsibility.type", "search", domain=[["code", "=", "6" if mono else "1"]], limit=1)[0]
     cuit_tipo = L("l10n_latam.identification.type", "search", domain=[["name", "=", "CUIT"]], limit=1)[0]
     pid = L("res.partner", "create", vals_list=[{
-        "name": f"Prueba circuito 3.2 {tag}", "supplier_rank": 1, "company_type": "company",
-        "l10n_latam_identification_type_id": cuit_tipo, "vat": cuit_valido("3099", (tag % 100_000) * 10 + 7),
+        "name": f"Prueba circuito 3.2 {'mono' if mono else 'RI'} {tag}", "supplier_rank": 1, "company_type": "company",
+        "l10n_latam_identification_type_id": cuit_tipo, "vat": cuit_valido("3099", (tag % 100_000) * 10 + (8 if mono else 7)),
         "l10n_ar_afip_responsibility_type_id": resp,
         "country_id": L("res.country", "search", domain=[["code", "=", "AR"]], limit=1)[0],
     }])[0]
-    imp = L("account.tax", "search", domain=[["l10n_ar_code", "=", "94"], ["l10n_ar_withholding_payment_type", "=", "supplier"],
-                                              ["name", "ilike", "ganancias"]], limit=1)[0]
+    dom = [["name", "=", "Retenciones de ganancias no retiene (0%)"]] if mono else [
+        ["l10n_ar_code", "=", "94"], ["l10n_ar_withholding_payment_type", "=", "supplier"], ["name", "ilike", "ganancias"]]
+    imp = L("account.tax", "search", domain=dom, limit=1)[0]
     L("l10n_ar.partner.tax", "create", vals_list=[{"partner_id": pid, "tax_id": imp}])
     return pid
 
@@ -116,18 +119,20 @@ def pagar(partner, bill, fecha):
     return pid, d, lineas_ret
 
 
-def main(prov):
+def main(prov, mono=False):
+    etiqueta = "[monotributo] " if mono else ""
     cli = oc.listar_clientes()[0]
-    ot = {"id": 9000 + tag % 1000, "numero": "9-32", "titulo": f"prueba circuito {tag}"}
+    ot = {"id": 90_000_000 + tag + (1 if mono else 0), "numero": "9-32", "titulo": f"prueba circuito {tag}"}
     neto_compra = COSTO_U * CANT
     neto_venta = PRECIO_U * CANT
 
     # 1. La app arma el presupuesto (usuario técnico).
-    r = oc.crear_presupuesto(f"PRUEBA-CIRCUITO-{tag}", cli["id"], [
+    r = oc.crear_presupuesto(f"PRUEBA-CIRCUITO-{'M' if mono else 'R'}-{tag}", cli["id"], [
         {"descripcion": "producción de terceros", "cantidad": CANT, "precio_unitario": PRECIO_U, "tipo": "TERCEROS",
          "proveedor_id": prov, "costo_unitario": COSTO_U, "links_trabajos": None, "ot_interna": ot}])
     chequear(r.creado, f"1. la app crea el presupuesto {r.name} (usuario técnico)")
     cuenta = oc.cuenta_analitica_ot(ot)
+    chequear(L("account.analytic.line", "search_count", domain=[["account_id", "=", cuenta]]) == 0, "   la OT de prueba arranca sin movimientos")
     try:
         oc._llamar("sale.order", "action_confirm", ids=[r.id])
         chequear(False, "   el usuario técnico NO debería poder confirmar")
@@ -151,13 +156,22 @@ def main(prov):
     bill = L("purchase.order", "action_create_invoice", ids=po)["res_id"]
     b = L("account.move", "read", ids=[bill], fields=["partner_id", "state", "l10n_latam_document_type_id"])[0]
     chequear(b["partner_id"][0] == prov and b["state"] == "draft" and b["l10n_latam_document_type_id"],
-             "3. la factura de compra nace en borrador al proveedor, con tipo de comprobante elegido solo")
+             f"3. {etiqueta}la factura de compra nace en borrador al proveedor, con tipo de comprobante elegido solo")
+    tipo = b["l10n_latam_document_type_id"][1]
+    impuestos = L("account.move.line", "search_read", domain=[["move_id", "=", bill], ["display_type", "=", "product"]],
+                  fields=["tax_ids"])[0]["tax_ids"]
+    nombres = [t["name"] for t in L("account.tax", "read", ids=impuestos, fields=["name"])] if impuestos else []
+    if mono:
+        chequear(tipo.endswith("FACTURAS C"), f"   comprobante de monotributista: {tipo!r}")
+        chequear(not any("21" in n for n in nombres), f"   sin IVA 21 % (impuestos de la línea: {nombres})")
+    else:
+        chequear(any("21" in n for n in nombres), f"   comprobante {tipo!r} con IVA 21 %")
     L("account.move", "write", ids=[bill], vals={"invoice_date": HOY, "date": HOY,
                                                   "l10n_latam_document_number": f"00009-{tag:08d}"})
     L("account.move", "action_post", ids=[bill])
     m = L("account.move", "read", ids=[bill], fields=["state", "amount_untaxed", "amount_total", "payment_state"])[0]
     total = m["amount_total"]
-    chequear(m["state"] == "posted" and casi(m["amount_untaxed"], neto_compra) and casi(total, neto_compra * 1.21),
+    chequear(m["state"] == "posted" and casi(m["amount_untaxed"], neto_compra) and casi(total, neto_compra if mono else neto_compra * 1.21),
              f"   posteada: neto {m['amount_untaxed']:,.2f}, total con IVA {total:,.2f}")
     ls = L("account.move.line", "search_read", domain=[["move_id", "=", bill], ["display_type", "=", "product"]],
            fields=["account_id", "analytic_distribution"])
@@ -167,9 +181,12 @@ def main(prov):
 
     # 4. Orden de pago con retención.
     pid, d, ret = pagar(prov, bill, HOY)
-    esperado = round(TASA * (neto_compra - MIN94), 2)
-    chequear(casi(d["withholdings_amount"], esperado) and ret and "94" in ret[0]["tax_id"][1],
-             f"4. retención de Ganancias régimen 94: {d['withholdings_amount']:,.2f} = 2 % de ({neto_compra:,.0f} - 67.170)")
+    esperado = 0.0 if mono else round(TASA * (neto_compra - MIN94), 2)
+    if mono:
+        chequear(casi(d["withholdings_amount"], 0) and not ret, "4. monotributista, no retiene: sin línea de retención")
+    else:
+        chequear(casi(d["withholdings_amount"], esperado) and ret and "94" in ret[0]["tax_id"][1],
+                 f"4. retención de Ganancias régimen 94: {d['withholdings_amount']:,.2f} = 2 % de ({neto_compra:,.0f} - 67.170)")
     pg = L("account.payment", "read", ids=[pid], fields=["state", "amount"])[0]
     chequear(pg["state"] in ("paid", "in_process", "posted") and casi(pg["amount"], total - esperado),
              f"   orden de pago posteada por {pg['amount']:,.2f} (total - retención)")
@@ -188,10 +205,11 @@ def main(prov):
              f"   la analítica de la OT da la ganancia: {saldo:,.2f} = venta {neto_venta:,.0f} - costo {neto_compra:,.0f}")
 
 
-prov = proveedor_nuevo()
-try:
-    main(prov)
-finally:
-    L("res.partner", "write", ids=[prov], vals={"active": False})  # no dejarlo activo en la app
+for mono in (False, True):
+    prov = proveedor_nuevo(mono)
+    try:
+        main(prov, mono)
+    finally:
+        L("res.partner", "write", ids=[prov], vals={"active": False})  # no dejarlo activo en la app
 print("\nRESULTADO:", "TODO OK" if ok else "HAY FALLAS")
 sys.exit(0 if ok else 1)
