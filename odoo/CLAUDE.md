@@ -128,9 +128,11 @@ docker compose down -v          # borrar TODO (base incluida)
 - Postgres no expone puerto al host; Odoo solo escucha en `127.0.0.1`.
 - Datos de la empresa (CUIT, responsabilidad frente a ARCA) quedan
   **a completar a mano** en Ajustes → Compañías.
-- **Orden de carga**: `cargar_datos_staging.py` (crea los productos `SRV-*`) y después
-  `python tools/cargar_cuentas_agencia.py`. Sin lo segundo no se puede confirmar una factura
-  con ítems de terceros (falta la cuenta de diferencia).
+- **Orden de carga**: `cargar_datos_staging.py` (crea los productos `SRV-*`), después
+  `python tools/cargar_cuentas_agencia.py` (sin esto no se confirma una factura con ítems de
+  terceros: falta la cuenta de diferencia) y `python tools/cargar_retenciones_ganancias.py
+  --demo-staging` (sin esto no se puede pagar a ningún proveedor: `aleste_retenciones` exige
+  el régimen de Ganancias).
 - **Datos de prueba** (2026-12-01): `python tools/cargar_datos_staging.py`
   (idempotente, solo localhost, por la API JSON-2). Lee
   `informes/advertys.db` en solo lectura y carga: clientes 2026 con CUIT
@@ -162,9 +164,8 @@ docker compose down -v          # borrar TODO (base incluida)
   re-escribir `partner_id` para que calcule y fijar `amount` = a pagar −
   retenciones. Cada pago crea la línea de retención aunque dé $ 0.
 - **Pendientes de configuración detectados en la prueba:**
-  - Régimen de Ganancias por concepto (78 bienes, 94 servicios, 116
-    honorarios, etc.): hoy todo cae en 94. Se configura por proveedor
-    (`l10n_ar.partner.tax`) o con más posiciones fiscales.
+  - ~~Régimen de Ganancias por concepto~~: resuelto el 2026-12-10, ver "Régimen de
+    Ganancias por proveedor" más abajo.
   - **Aleste es agente de retención solo de Ganancias** (confirmado por
     Javier 2026-12-01): en los pagos a proveedores no se configuran
     retenciones de IVA ni de IIBB. Las retenciones de IIBB/IVA/SUSS que
@@ -414,3 +415,61 @@ y staff monotributista no entran acá (Fase 5 y otra tarea).
   en el código**; falta verlo con el envío real de homologación.
 - Las facturas de prueba (FA-A 00001-0000000x y sus notas de crédito) y las cuentas
   analíticas `OT-INT-9xxx` de prueba quedan en staging; borrar la base o ignorarlas.
+
+## Régimen de Ganancias por proveedor (2.4, 2026-12-10)
+
+Advertys guarda por proveedor una categoría de "Retención Ganancia" (obligatoria al crear
+el proveedor). En Odoo/ADHOC es un registro `l10n_ar.partner.tax` (proveedor -> impuesto de
+retención, con `from_date`/`to_date`) en la pestaña Contabilidad del contacto. La posición
+fiscal **"Retención de Ganancias a proveedores"** (se aplica a RI y Monotributo; antes
+"Retenciones Ganancias (staging)") toma ese impuesto al pagar; si el proveedor no tiene
+ninguno, ADHOC cae **en silencio** en el impuesto por defecto de la posición (régimen 94).
+
+Decidido con Javier:
+- **Sin régimen cargado, el pago se bloquea** (como Advertys): módulo `aleste_retenciones`
+  (`account.payment.action_post`; mensaje claro, el pago queda en borrador). El régimen se
+  carga en el contacto: pestaña **Facturación > Retención de Compra**. Solo aplica a pagos a
+  proveedores cuya posición fiscal tiene retenciones (Proveedor del exterior no).
+- **El asistente "Registrar pago" del core no calcula retenciones** (postea el pago antes de
+  que exista la posición fiscal: sale completo, con una línea de retención en $ 0). ADHOC lo
+  usa solo al pagar facturas de varios proveedores juntos; con uno solo abre la orden de pago
+  de payment pro. `aleste_retenciones` también lo bloquea para proveedores con retención y
+  manda a pagar de a un proveedor desde la orden de pago.
+- **MONOTRIBUTO = NO RETENER = impuesto "Retenciones de ganancias no retiene (0%)"**: ADHOC
+  no genera línea de retención con monto 0. Se cargan como un régimen más (así no se bloquean).
+- Mapeo de las categorías de Advertys: LOCACION DE OBRAS Y SERVICIOS -> 94; ENAJENACION -> 78;
+  NO RETENER y MONOTRIBUTO -> 0 %. **Pendientes**: ALQUILERES e INTERESES los confirma el
+  contador (una fuente de 2026 indica **27 para alquileres, que ADHOC no trae**, y 21 para
+  intereses fuera de entidades financieras; mis candidatos 30/31/32 y 19/21 salían de la lista
+  de ADHOC y de memoria: no usarlos sin confirmar). Texto oficial: RG 830 en la biblioteca de
+  ARCA y su Anexo VIII (códigos, alícuotas y montos no sujetos); ARCA tiene un Simulador RG 830;
+  la RG 5740/2025 modificó el Anexo II inc. p) y los códigos 112 y 113; FACTURAS M - GANANCIAS no existe en ADHOC (falta tasa
+  y régimen). Todos los impuestos de ADHOC son de **inscriptos**: no hay régimenes de no
+  inscriptos (Javier: Aleste no les paga).
+- Los **mínimos no sujetos** (94: $ 67.170,00; 78: $ 224.000,00; etc.) vienen del ADHOC
+  fijado en `versiones.lock`: el contador debe confirmar que están vigentes.
+- `python tools/cargar_retenciones_ganancias.py` (idempotente): crea el impuesto al 0 %,
+  asegura la posición fiscal y, con `--demo-staging`, asigna régimen a los proveedores de
+  prueba; con `--asignar archivo.csv [--desde AAAA-MM-DD]` (columnas `cuit,categoria`) asigna
+  por CUIT, cierra el régimen anterior el día previo (queda historial) y avisa de lo pendiente.
+  `cargar_datos_staging.py` reconoce la posición con el nombre nuevo (no la duplica).
+- Probado contra Odoo real (`python tools/probar_retenciones_ganancias.py`, 10 comprobaciones,
+  proveedores nuevos en cada corrida con CUIT 30-99…, archivados al final aunque falle): régimen 94 (2 % sobre base − mínimo), **acumulado
+  mensual** (el segundo pago del mes no vuelve a descontar el mínimo; el mes siguiente
+  arranca de nuevo), régimen 78, monotributo sin línea de retención, bloqueo sin régimen y
+  vigencia por fecha. Ojo: el script deja pagos posteados y sus valores esperados dependen de
+  las tasas y mínimos del ADHOC fijado.
+- **Falta (traspaso, 4.5)**: el régimen real de cada proveedor existe solo en la pantalla de
+  Advertys (no está en `advertys.db`). Hay que extraerlo (módulo de lectura en `informes/`) y
+  cargarlo con `--asignar`. Los pagos a proveedores nuevos creados directo en Odoo exigen
+  cargar el régimen antes del primer pago.
+- **Consecuencia para el traspaso**: los proveedores de ALQUILERES, INTERESES o FACTURAS M
+  quedan sin régimen y **no se les puede pagar en Odoo** hasta que el contador confirme esos
+  códigos (es a propósito).
+- **Abierto**: la posición solo aplica a las responsabilidades 1 (RI) y 6 (Monotributo).
+  Un proveedor "IVA Sujeto Exento" (4) o "IVA No Alcanzado" (15) no entra en la posición y
+  se le pagaría sin retención ni bloqueo; ser exento de IVA no exime de Ganancias. Si Aleste
+  tiene proveedores así, sumar esos códigos a la posición (y a `RESPONSABILIDADES` del script).
+- La rama de **creación** de la posición fiscal (la que usará producción) se probó
+  renombrando la de staging: crea `auto_apply`, Argentina, responsabilidades 1 y 6 y la línea
+  de retención con el 94.

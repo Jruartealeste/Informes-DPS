@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1   # Git Bash en Windows: no traducir /etc/odoo
 
 DB=aleste_staging
-MODULOS=purchase,sale,sale_margin,l10n_ar,l10n_ar_withholding,l10n_ar_purchase,l10n_ar_ux,l10n_ar_fiscal_ws,account_payment_pro,account_payment_pro_receiptbook,l10n_ar_payment_bundle,aleste_presupuesto,aleste_login
+MODULOS=purchase,sale,sale_margin,l10n_ar,l10n_ar_withholding,l10n_ar_purchase,l10n_ar_ux,l10n_ar_fiscal_ws,account_payment_pro,account_payment_pro_receiptbook,l10n_ar_payment_bundle,aleste_presupuesto,aleste_login,aleste_retenciones
 
 # 1. Secretos locales (odoo/.env, no versionado). Se generan una sola vez.
 if [ ! -f .env ]; then
@@ -40,7 +40,7 @@ if [ "$existe" != "1" ]; then
     --language es_AR --country AR --username "$ODOO_ADMIN_USER" --password "$ODOO_ADMIN_PASSWORD"
 fi
 echo "Instalando módulos: $MODULOS"
-docker compose run --rm --no-deps --entrypoint odoo odoo server -c /etc/odoo/odoo.conf -d "$DB" -i "$MODULOS" -u aleste_presupuesto,aleste_login --stop-after-init
+docker compose run --rm --no-deps --entrypoint odoo odoo server -c /etc/odoo/odoo.conf -d "$DB" -i "$MODULOS" -u aleste_presupuesto,aleste_login,aleste_retenciones --stop-after-init
 
 docker compose up -d odoo
 echo "Listo: http://localhost:8069  (usuario y contraseña en odoo/.env)"

@@ -246,7 +246,8 @@ def main():
     ret_94 = buscar_uno("account.tax", [["l10n_ar_code", "=", "94"],
                                         ["l10n_ar_withholding_payment_type", "=", "supplier"]])
     obtener_o_crear(
-        "account.fiscal.position", [["name", "=", "Retenciones Ganancias (staging)"]],
+        # tools/cargar_retenciones_ganancias.py la renombra a "Retención de Ganancias a proveedores"
+        "account.fiscal.position", [["name", "in", ["Retenciones Ganancias (staging)", "Retención de Ganancias a proveedores"]]],
         {"name": "Retenciones Ganancias (staging)", "auto_apply": True, "country_id": pais_ar,
          "l10n_ar_afip_responsibility_type_ids": [[6, 0, [resp["1"], resp["6"]]]],
          "l10n_ar_tax_ids": [[0, 0, {"tax_type": "withholding", "default_tax_id": ret_94}]]},
