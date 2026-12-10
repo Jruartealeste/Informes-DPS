@@ -501,3 +501,20 @@ duplica). La analítica (planes y cuentas) ya viene con `base.group_user`.
 - Para actualizar el módulo con el Odoo corriendo hay que **reiniciar el contenedor** después
   del `-u` (si no, el proceso web sigue con el código viejo).
 - En producción: pendiente 4.4c del plan.
+
+## Circuito de compras desde un presupuesto de terceros (3.2, 2026-12-10)
+
+`../ot/.venv/Scripts/python.exe tools/probar_circuito_terceros.py` (15 comprobaciones, todo
+OK) recorre de punta a punta lo que hará el equipo: la app (usuario técnico) arma el
+presupuesto con un ítem de terceros y su OT -> una persona lo confirma (el técnico no puede) ->
+nace **una** solicitud de compra al proveedor del ítem, en borrador, con el **costo** del ítem
+(no el precio de venta) y la cuenta analítica de la OT -> se confirma y se crea la factura
+de compra (tipo de comprobante elegido solo, cae en 5.1.1.01.040, con la analítica) -> se postea
+con su número -> orden de pago con retención de Ganancias régimen 94 (2 % de base - mínimo) y
+factura pagada -> factura de venta -> la analítica de la OT da venta - costo.
+
+- El proveedor es nuevo en cada corrida (CUIT ficticio, se archiva al final). Deja posteadas
+  una factura de venta, una de compra y su pago, y la OT de prueba; como la de la partición,
+  **solo sirve mientras el diario de ventas no sea electrónico** (con la 1.4 pediría CAE).
+- No cubre: moneda extranjera, IVA distinto de 21 %, facturas de compra con varias solicitudes
+  o importes distintos del pedido, ni proveedores reales (régimen real: 4.5b).

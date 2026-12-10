@@ -30,7 +30,7 @@ Meta: que Odoo tenga lo que hoy está solo en Advertys.
 Meta: el circuito de compras ya probado, con datos y reglas definitivas.
 
 - [x] 3.1 (hecho 2026-12-10) Usuario técnico `integracion-app-ot` en el grupo "Integración App OT" (`aleste_presupuesto` 1.5.2): Ventas con todos los documentos, solo crea y lee: no confirma, cancela, modifica confirmados ni borra presupuestos, no borra planes ni cuentas analíticas, no escribe en contabilidad ni usuarios (sí lee facturas, viene con Ventas); queda de vendedor en los presupuestos y el PDF no muestra vendedor (decidido con Javier); key propia en `odoo/.env` (`ODOO_INTEGRACION_API_KEY`, vence 2027-03-10); probado en Odoo real, positivo y negativo, y con el cliente de la app. Pendiente: rotar la key antes de que venza y repetir en producción (4.4c)
-- [ ] 3.2 Probar el circuito desde una solicitud de compra generada por un presupuesto de terceros (factura de compra → orden de pago con retención) — depende de 2.3, 2.4
+- [x] 3.2 (hecho 2026-12-10) Circuito probado en Odoo real con `probar_circuito_terceros.py` (15 comprobaciones): presupuesto de la app → confirma una persona → solicitud de compra con el costo del ítem y la OT → factura de compra en costo de terceros → orden de pago con retención 94 → factura de venta; la analítica de la OT da la ganancia. Pendiente: probar con proveedores y montos reales cuando se carguen (4.5b) y con ítems en USD
 - [ ] 3.3 Decidir fuente de verdad de proveedores, OC y pagos — *decisión de Javier*
 
 ## Fase 4: Pase a producción
