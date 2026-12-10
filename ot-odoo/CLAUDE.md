@@ -58,7 +58,7 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
   que habla con Odoo. Idempotente: el presupuesto se crea con
   `aleste_ref = OT-APP-<id>` (único en Odoo), un reintento devuelve el
   existente. Se niega a hablar con un Odoo que no sea localhost. Config:
-  `ODOO_URL`, `ODOO_API_KEY` (el QA server la lee de `odoo/.env`),
+  `ODOO_URL`, `ODOO_API_KEY` (el QA server lee de `odoo/.env` la del usuario técnico, `ODOO_INTEGRACION_API_KEY`; ver `odoo/CLAUDE.md`),
   `ODOO_PRODUCTO_REF` (default `SRV-AGENCIA`).
 - **Tras enviar**: el presupuesto queda EN_ODOO (solo lectura acá, se sigue en
   Odoo) y sus tareas quedan con `presupuestado = true`. **Las tareas PARA

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Grupo del usuario técnico de la app OT (3.1). Solo suma "Ventas: todos los
+         documentos" sobre el usuario interno básico; la analítica ya viene con
+         base.group_user (ver data/analytic_data.xml). Ver models/integracion.py
+         para lo que NO puede hacer (confirmar, borrar presupuestos). -->
+    <record id="group_integracion_app_ot" model="res.groups">
+        <field name="name">Integración App OT</field>
+        <field name="comment">Usuario técnico de la app OT: lee clientes, proveedores y tarifario, crea presupuestos y cuentas analíticas por OT. No confirma ni borra.</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user')), (4, ref('sales_team.group_sale_salesman_all_leads'))]"/>
+    </record>
+</odoo>

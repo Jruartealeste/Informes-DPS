@@ -145,8 +145,8 @@ docker compose down -v          # borrar TODO (base incluida)
   imputadas a su OT. Activa "Contabilidad analítica" en Ajustes (sin eso
   la API da 403 en `account.analytic.plan`).
 - **API key**: `ODOO_API_KEY` en `odoo/.env`, del usuario admin, scope
-  `rpc`, vence a los 90 días (2027-03-01). Para la integración real, crear
-  un usuario técnico con permisos mínimos y su propia key.
+  `rpc`, vence a los 90 días (2027-03-01). La usan las herramientas de `odoo/tools`.
+  **La app OT usa otra** (ver "Usuario técnico de la app OT").
 - **Circuito de compras probado (2026-12-01), por API, cierra de punta a
   punta:** OC → `button_confirm` → `action_create_invoice` (Factura A
   elegida sola por ser proveedor RI) → número de documento + fecha →
@@ -360,7 +360,7 @@ calcula por estimado y se suma en la OT. Equivalencia acá: Estimado = presupues
 - La cuenta guarda el nombre de la OT al crearse y **no sigue** cambios posteriores del
   título. Tras un `qa_server --reset` los ids de OT vuelven a empezar: limpiar las
   cuentas del plan "OT internas" y los `aleste_ref` viejos (pasa igual con `OT-APP-<id>`).
-- El usuario técnico de la integración (3.1) necesita crear cuentas y planes analíticos.
+- El usuario técnico de la integración (3.1) crea cuentas y planes analíticos (le alcanza con ser usuario interno).
 - Pendiente (otra tarea): los presupuestos ya enviados antes (S00004 a S00008 y similares)
   no tienen analítica; no se retroalimentan.
 
@@ -473,3 +473,31 @@ Decidido con Javier:
 - La rama de **creación** de la posición fiscal (la que usará producción) se probó
   renombrando la de staging: crea `auto_apply`, Argentina, responsabilidades 1 y 6 y la línea
   de retención con el 94.
+
+## Usuario técnico de la app OT (3.1, 2026-12-10)
+
+La app OT no usa la key del admin: entra como `integracion-app-ot`, que solo está en el
+grupo **"Integración App OT"** (`aleste_presupuesto` 19.0.1.5.0, `security/security.xml`):
+usuario interno + Ventas "todos los documentos" (todos los documentos hace que la búsqueda
+por `aleste_ref` vea cualquier presupuesto aunque cambie el vendedor, así un reintento no
+duplica). La analítica (planes y cuentas) ya viene con `base.group_user`.
+
+- **Puede**: leer clientes, proveedores y tarifario; crear planes y cuentas analíticas;
+  crear presupuestos en borrador. **No puede** (probado): confirmar, cancelar ni borrar
+  presupuestos, ni modificar uno que ya no es borrador, ni borrar planes o cuentas analíticas
+  (`models/integracion.py` lo bloquea, porque Ventas y el grupo analítico sí podrían), crear
+  facturas, productos ni clientes, escribir usuarios ni la compañía, leer pagos. Sí lee
+  facturas (viene con Ventas, solo lectura). Los presupuestos que arma quedan con él de
+  vendedor, y **el PDF no muestra vendedor** (decidido con Javier 2026-12-10: se oculta en
+  `report/sale_report.xml`, `aleste_presupuesto` 1.5.2; verificado renderizando el PDF).
+- **Crear / ajustar**: `python tools/crear_usuario_integracion.py` (idempotente; `--rotar`
+  genera una key nueva). Sin key nueva no toca la existente. La key se genera con
+  `odoo shell` (la UI no sirve: solo el admin entra con clave) y se guarda en `odoo/.env`
+  como `ODOO_INTEGRACION_API_KEY`, con su vencimiento en `ODOO_INTEGRACION_API_KEY_VENCE`
+  (2027-03-10; **rotar antes**). Nunca se imprime. No pisa `ODOO_API_KEY`.
+- **Probar**: `python tools/probar_usuario_integracion.py` (positivos y negativos contra el
+  Odoo real; crea y borra sus propios datos).
+- `ot-odoo/tools/qa_server.py` toma `ODOO_INTEGRACION_API_KEY` y solo cae al admin si no existe.
+- Para actualizar el módulo con el Odoo corriendo hay que **reiniciar el contenedor** después
+  del `-u` (si no, el proceso web sigue con el código viejo).
+- En producción: pendiente 4.4c del plan.

@@ -29,7 +29,7 @@ Meta: que Odoo tenga lo que hoy está solo en Advertys.
 ## Fase 3: Compras y pagos reales
 Meta: el circuito de compras ya probado, con datos y reglas definitivas.
 
-- [ ] 3.1 Usuario técnico de Odoo con permisos mínimos (incluye crear cuentas y planes analíticos) y su propia API key
+- [x] 3.1 (hecho 2026-12-10) Usuario técnico `integracion-app-ot` en el grupo "Integración App OT" (`aleste_presupuesto` 1.5.2): Ventas con todos los documentos, solo crea y lee: no confirma, cancela, modifica confirmados ni borra presupuestos, no borra planes ni cuentas analíticas, no escribe en contabilidad ni usuarios (sí lee facturas, viene con Ventas); queda de vendedor en los presupuestos y el PDF no muestra vendedor (decidido con Javier); key propia en `odoo/.env` (`ODOO_INTEGRACION_API_KEY`, vence 2027-03-10); probado en Odoo real, positivo y negativo, y con el cliente de la app. Pendiente: rotar la key antes de que venza y repetir en producción (4.4c)
 - [ ] 3.2 Probar el circuito desde una solicitud de compra generada por un presupuesto de terceros (factura de compra → orden de pago con retención) — depende de 2.3, 2.4
 - [ ] 3.3 Decidir fuente de verdad de proveedores, OC y pagos — *decisión de Javier*
 
@@ -41,6 +41,7 @@ Meta: la app `ot/` real con Presupuestos, sin romper nada.
 - [ ] 4.3 Migrar prod **antes** del push y desplegar — depende de 4.1, 4.2
 - [ ] 4.4 Odoo en un servidor accesible para la app (hoy solo localhost) — *decisión de hosting*
 - [ ] 4.4b Producción: correr `cargar_cuentas_agencia.py` (cuentas, productos y cuenta de diferencia de la compañía) antes de la primera factura con ítems de terceros
+- [ ] 4.4c Producción: actualizar `aleste_presupuesto` y crear el usuario `integracion-app-ot` con su key (la app usa esa, no la del admin). `crear_usuario_integracion.py` está atado a localhost/`aleste_staging`/docker compose: adaptarlo o generar la key con `odoo shell` en el servidor. `probar_usuario_integracion.py` crea y borra datos reales: no correrlo en producción sin pensarlo
 - [ ] 4.5 Carga en paralelo con Advertys y corte de libros — depende de 2.5
 - [ ] 4.5b Extraer de Advertys el régimen de Ganancias de cada proveedor (hoy solo está en su pantalla) y cargarlo con `cargar_retenciones_ganancias.py --asignar`; en producción correr antes `cargar_retenciones_ganancias.py`
 

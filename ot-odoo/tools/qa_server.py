@@ -64,7 +64,10 @@ os.environ["SYNC_TOKEN"] = "qa-local-sync-token-not-real"
 _odoo_env = OT_DIR.parent / "odoo" / ".env"
 if _odoo_env.exists():
     for _l in _odoo_env.read_text(encoding="utf-8").splitlines():
-        if _l.startswith("ODOO_API_KEY="):
+        # La app usa el usuario técnico (3.1); la del admin solo si todavía no se creó.
+        if _l.startswith("ODOO_INTEGRACION_API_KEY="):
+            os.environ["ODOO_API_KEY"] = _l.split("=", 1)[1].strip()
+        elif _l.startswith("ODOO_API_KEY=") and not os.environ.get("ODOO_API_KEY"):
             os.environ["ODOO_API_KEY"] = _l.split("=", 1)[1].strip()
         elif _l.startswith("ALESTE_SSO_SECRET="):
             os.environ["SSO_ODOO_SECRET"] = _l.split("=", 1)[1].strip()

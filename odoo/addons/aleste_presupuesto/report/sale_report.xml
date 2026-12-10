@@ -9,5 +9,9 @@
                 </t>
             </div>
         </xpath>
+        <!-- Los presupuestos los arma el usuario técnico de la app OT (3.1): el cliente no ve vendedor. -->
+        <xpath expr="//div[@t-if='doc.user_id.name']" position="attributes">
+            <attribute name="t-if">False</attribute>
+        </xpath>
     </template>
 </odoo>
