@@ -1,7 +1,7 @@
 {
     "name": "Aleste - Presupuestos desde la app OT",
     "summary": "Campos de integración con la app OT para armar presupuestos desde tareas.",
-    "version": "19.0.1.3.1",
+    "version": "19.0.1.4.1",
     "category": "Sales",
     "author": "ALESTE ADS S.A.",
     "license": "LGPL-3",

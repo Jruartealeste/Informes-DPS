@@ -22,7 +22,7 @@ Meta: que Odoo tenga lo que hoy está solo en Advertys.
 
 - [x] 2.1 (hecho 2026-12-03, 82 artículos; la columna "Costo (ARS)" del sheet es PRECIO de venta, confirmado por Javier; faltan decidir las 4 filas de OTROS) Cargar el tarifario real con `cargar_tarifario.py`
 - [x] 2.2 (hecho 2026-12-09, decidido con Javier) Analítica por OT interna, por línea, en un plan nuevo "OT internas", como Advertys (OT agrupa, el presupuesto es el estimado); cada ítem exige OT; probado en Odoo real hasta la compra y la factura de venta
-- [ ] 2.3 Cuentas de gasto por categoría de producto y traducción del plan de cuentas
+- [x] 2.3 (hecho 2026-12-10) Cuentas de agencia con código estilo Odoo (fee, propios, terceros, diferencia, costo de terceros) asignadas a los productos, partición costo/markup de terceros solo en los libros (el cliente ve una línea) y traducción del plan; probado en Odoo real. Pendiente: gastos generales, staff y Medios; ver el envío a ARCA (1.4)
 - [ ] 2.4 Régimen de Ganancias por proveedor (78, 94, 116, etc.)
 - [x] 2.5 (2026-12-03) Cierre de ejercicio: mes 6 (30 de junio), según la constancia ARCA. Corte de libros natural: 1/7 (el próximo, 1/7/2027)
 
@@ -40,6 +40,7 @@ Meta: la app `ot/` real con Presupuestos, sin romper nada.
 - [ ] 4.2 Comparar `ot` con `ot-odoo` (`git diff --no-index`) y pasar los cambios a mano — depende de Fases 1 a 3
 - [ ] 4.3 Migrar prod **antes** del push y desplegar — depende de 4.1, 4.2
 - [ ] 4.4 Odoo en un servidor accesible para la app (hoy solo localhost) — *decisión de hosting*
+- [ ] 4.4b Producción: correr `cargar_cuentas_agencia.py` (cuentas, productos y cuenta de diferencia de la compañía) antes de la primera factura con ítems de terceros
 - [ ] 4.5 Carga en paralelo con Advertys y corte de libros — depende de 2.5
 
 ## Fase 5: Medios y retiro de Advertys

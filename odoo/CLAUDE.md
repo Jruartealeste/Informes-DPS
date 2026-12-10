@@ -128,6 +128,9 @@ docker compose down -v          # borrar TODO (base incluida)
 - Postgres no expone puerto al host; Odoo solo escucha en `127.0.0.1`.
 - Datos de la empresa (CUIT, responsabilidad frente a ARCA) quedan
   **a completar a mano** en Ajustes → Compañías.
+- **Orden de carga**: `cargar_datos_staging.py` (crea los productos `SRV-*`) y después
+  `python tools/cargar_cuentas_agencia.py`. Sin lo segundo no se puede confirmar una factura
+  con ítems de terceros (falta la cuenta de diferencia).
 - **Datos de prueba** (2026-12-01): `python tools/cargar_datos_staging.py`
   (idempotente, solo localhost, por la API JSON-2). Lee
   `informes/advertys.db` en solo lectura y carga: clientes 2026 con CUIT
@@ -169,8 +172,10 @@ docker compose down -v          # borrar TODO (base incluida)
     los recibos, no en las órdenes de pago).
   - Cuenta de gasto: las compras caen en "Purchase of merchandise";
     definir cuentas de costo de servicios por categoría de producto.
-  - El plan de cuentas quedó en inglés pese a la base en es_AR — cargar
-    traducciones de l10n_ar.
+  - ~~El plan de cuentas quedó en inglés~~: era una lectura por API sin `lang`
+    (devuelve `en_US`). Con `es_AR` está traducido salvo 3 nombres, ya traducidos a
+    mano el 2026-12-10 (Cheques de terceros, Cheques de terceros rechazados, Pagos
+    múltiples). Para leer nombres por la API pasar `context: {"lang": "es_AR"}`.
   - ~~CUIT de la compañía sin cargar~~: cargado 2026-12-03 desde la constancia
     ARCA (CUIT 30-71128995-6, RI, Roca 3057 Dpto 201, Mar del Plata, Buenos
     Aires 7600; actividad 731009; agente de retención SICORE Ganancias 94;
@@ -357,3 +362,55 @@ calcula por estimado y se suma en la OT. Equivalencia acá: Estimado = presupues
 - El usuario técnico de la integración (3.1) necesita crear cuentas y planes analíticos.
 - Pendiente (otra tarea): los presupuestos ya enviados antes (S00004 a S00008 y similares)
   no tienen analítica; no se retroalimentan.
+
+## Cuentas de agencia y partición costo/markup de terceros (2.3, 2026-12-10)
+
+Decidido con Javier: el plan de ADHOC (genérico, de fábrica) se mantiene para balance,
+impuestos y retenciones y se **suman** las cuentas de ingreso/costo que Advertys usa en
+producción, con **código estilo Odoo**. Medios (411070/075/076, 510020), gastos generales
+y staff monotributista no entran acá (Fase 5 y otra tarea).
+
+| Advertys | Odoo | Tipo |
+|---|---|---|
+| 411010 FEE | 4.1.1.01.030 Fee de agencia | income |
+| 411030 VTA SERVICIOS PROPIOS | 4.1.1.01.040 Venta de servicios propios | income |
+| 411040 VTA SERVICIOS DE TERCEROS (OC) | 4.1.1.01.050 Venta de servicios de terceros (OC) | income |
+| 411035 VTA X DIFERENCIA DE SERV 3EROS | 4.1.1.01.060 Venta por diferencia de servicios de terceros | income |
+| 510010 COSTO PRODUCCIÓN DE TERCEROS (OC) | 5.1.1.01.040 Costo de producción de terceros (OC) | expense_direct_cost |
+
+- `python tools/cargar_cuentas_agencia.py` (idempotente) crea las cuentas y las asigna:
+  categoría Tarifario y `SRV-AGENCIA` -> propios; `SRV-FEE` -> fee; `SRV-TERCEROS` ->
+  venta de terceros (ingreso) y costo de terceros (gasto). Deja la cuenta de diferencia en
+  la compañía (`res.company.aleste_cuenta_dif_terceros_id`).
+- **Partición solo en los libros** (elegida por Javier sobre "una cuenta" y "dos líneas
+  visibles"): el cliente ve UNA línea por ítem. `aleste_presupuesto` 19.0.1.4.0
+  (`models/account_move.py`) agrega al confirmar la factura dos líneas ocultas
+  `display_type = 'cogs'` (el mecanismo de Odoo para el costo de ventas de stock: no entran
+  en `invoice_line_ids`, PDF, portal, importes ni impuestos) que pasan el markup de la
+  cuenta de venta de terceros a la de diferencia: terceros queda **al costo** y la
+  diferencia = precio de venta (con descuento) − costo. Se borran al volver a borrador o
+  cancelar; la nota de crédito arma la suya espejada; reconfirmar no duplica. Llevan la
+  analítica de la línea, así que la rentabilidad de la OT no cambia.
+- **El costo es el de la línea del presupuesto** (`purchase_price`), no el de la O.C.: si
+  Compras cambia el precio de la compra, la partición sigue al costo presupuestado.
+  Advertys lo ata a la O.C. (y de ahí salen los desfasajes de OT 235/253).
+- Si falta la cuenta de diferencia y hay un ítem de terceros, **no deja confirmar** la
+  factura (error claro). Se puede facturar por partes: la partición usa la
+  cantidad facturada de cada línea (probado: 1 de 2 unidades y luego la restante).
+  El importe de venta sale del balance de la propia línea (respeta una cotización
+  manual) y el costo se pasa con la cotización de la factura; **en USD no se probó**.
+- Probado contra Odoo real (`python tools/probar_particion_terceros.py`, 14 comprobaciones,
+  deja facturas de prueba posteadas y **solo sirve mientras el diario de ventas no sea
+  electrónico**: con la 1.4 cada corrida pediría un CAE): importes e IVA sin cambios, asiento
+  cuadrado, una línea por ítem, descuento y cantidad 2, borrador/reconfirmar, cancelar, nota
+  de crédito, "Revertir y crear nueva" (no parte dos veces: el marcador `aleste_particion`
+  se copia en la reversión), facturación parcial, analítica de la OT y factura del
+  proveedor en la cuenta de costo.
+- **Visto en pantalla**: la factura A (informe HTML del módulo argentino) muestra una fila
+  por ítem y subtotal/IVA/total sin cambios; no aparece la partición. La vista de portal
+  no se abrió.
+- ARCA (1.4 pospuesta): `l10n_ar_fiscal_ws` arma los importes desde las líneas base de
+  impuestos y `amount_total`, por lo que las líneas ocultas no le llegan. **Revisado solo
+  en el código**; falta verlo con el envío real de homologación.
+- Las facturas de prueba (FA-A 00001-0000000x y sus notas de crédito) y las cuentas
+  analíticas `OT-INT-9xxx` de prueba quedan en staging; borrar la base o ignorarlas.
