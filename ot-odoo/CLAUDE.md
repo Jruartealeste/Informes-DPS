@@ -20,6 +20,17 @@ Decisión de Javier: carpeta copiada (no rama de git) y **todo en local**.
   crear `ot-odoo/.venv` propio en vez de instalarlas en el de `ot/`.
 - Odoo de staging: ver `odoo/CLAUDE.md` (http://localhost:8069).
 
+## Copia con datos reales (2026-12-14)
+
+Base nueva del 4.3 (producción al 2026-12-10, migrada, sin lo de Advertys) en un
+**Postgres local**: contenedor `ot-odoo-copia-pg`, `127.0.0.1:15435`, base `ot_copia`
+(`bash tools/levantar_pg_copia.sh`; clave en `.env.copia-local`, ignorado). Decidido con
+Javier: hasta que todo ande bien queda en local; la nube (Neon, Vercel, hosting de Odoo)
+es el último paso. La misma copia sigue en Neon ("Aleste new OT app", `.env.neon-nueva`)
+pero la app ya no la usa. Servidor: `preview_start({name: "ot-odoo-copia"})` (puerto
+**8000**, el del redirect de Google; login real; sin Gmail; prefijo `COPIA-` en Odoo).
+**Son datos reales**: sin `--reset`; lo que se cargue acá no está en la app de producción.
+
 ## Relación con `ot/`
 
 - Las reglas de negocio, modelo de datos y decisiones de la app siguen
@@ -64,7 +75,7 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
   **Prefijo de referencias** (`ODOO_REF_PREFIJO`, default vacío, 2026-12-14):
   `OT-APP-<id>` y `OT-INT-<id>` usan ids de la base de la app, así que dos
   bases contra un mismo Odoo chocan (el P-1 de una reusaba el `OT-APP-1` =
-  S00004 de la otra). La copia de Neon (`tools/servidor_neon.py`) usa `NEON-`. Config:
+  S00004 de la otra). La copia de datos reales (`tools/servidor_copia.py`) usa `COPIA-`. Config:
   `ODOO_URL`, `ODOO_API_KEY` (el QA server lee de `odoo/.env` la del usuario técnico, `ODOO_INTEGRACION_API_KEY`; ver `odoo/CLAUDE.md`),
   `ODOO_PRODUCTO_REF` (default `SRV-AGENCIA`).
 - **Tras enviar**: el presupuesto queda EN_ODOO (solo lectura acá, se sigue en

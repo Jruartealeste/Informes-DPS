@@ -44,10 +44,10 @@
       "port": 8130
     },
     {
-      "name": "ot-odoo-neon",
+      "name": "ot-odoo-copia",
       "runtimeExecutable": "ot/.venv/Scripts/python.exe",
       "runtimeArgs": [
-        "ot-odoo/tools/servidor_neon.py"
+        "ot-odoo/tools/servidor_copia.py"
       ],
       "port": 8000
     }

@@ -1,15 +1,19 @@
-"""Levanta ot-odoo en local contra la base NUEVA de Neon ("Aleste new OT app").
+"""Levanta ot-odoo en local contra la COPIA de datos reales (base nueva del 4.3).
 
-Datos reales (copia de producción al 2026-12-10, sin lo de Advertys), login real
-de Google. Lee la URL de ot-odoo/.env.neon-nueva (ignorado por git).
+Datos reales (copia de producción al 2026-12-10, migrada, sin lo de Advertys),
+login real de Google. Desde 2026-12-14 la copia vive en un Postgres local
+(`tools/levantar_pg_copia.sh`, 127.0.0.1:15435); la de Neon ("Aleste new OT app")
+queda para cuando se pase a la nube, que es el último paso. Lee la URL de
+ot-odoo/.env.copia-local (ignorado por git).
 
 Guardarraíles:
-- aborta si la base no es la del proyecto nuevo (nunca la de producción);
+- aborta si la base no es la copia local (nunca la de producción);
 - NO carga las credenciales de Gmail: la app no puede mandar mails reales;
 - SESSION_SECRET propio de esta corrida (no el de producción);
-- prefijo NEON- en las referencias de Odoo (ver config.odoo_ref_prefijo).
+- prefijo COPIA- en las referencias de Odoo (ver config.odoo_ref_prefijo).
 
-Uso (desde la raíz del repo): ot/.venv/Scripts/python.exe ot-odoo/tools/servidor_neon.py
+Uso: bash ot-odoo/tools/levantar_pg_copia.sh, después (desde la raíz del repo)
+ot/.venv/Scripts/python.exe ot-odoo/tools/servidor_copia.py o preview_start({name: "ot-odoo-copia"}).
 Entrar por http://localhost:8000 (el redirect de Google es /auth/callback).
 """
 import os
@@ -21,14 +25,14 @@ from dotenv import dotenv_values
 
 OT_ODOO = Path(__file__).resolve().parent.parent
 RAIZ = OT_ODOO.parent
-HOST_BASE_NUEVA = "ep-autumn-pine-b6ei6elp"
+BASE_COPIA = "@127.0.0.1:15435/ot_copia"
 HOST_PROD = "ep-silent-bar-b60hbe5r"
 PORT = 8000
 
-neon = dotenv_values(OT_ODOO / ".env.neon-nueva")
-url = neon.get("DATABASE_URL") or ""
-if HOST_BASE_NUEVA not in url or HOST_PROD in url:
-    sys.exit("ABORTA: DATABASE_URL no es la de la base nueva de Neon.")
+copia = dotenv_values(OT_ODOO / ".env.copia-local")
+url = copia.get("DATABASE_URL") or ""
+if BASE_COPIA not in url or HOST_PROD in url:
+    sys.exit("ABORTA: DATABASE_URL no es la copia local (bash tools/levantar_pg_copia.sh).")
 
 # Login de Google: el cliente OAuth de desarrollo de ot/.env.
 google = dotenv_values(RAIZ / "ot" / ".env")
@@ -46,7 +50,7 @@ if odoo.get("ALESTE_SSO_SECRET"):
 # Sin GMAIL_* ni MAIL_TOKEN_ENC_KEY a propósito (ver docstring).
 # Esta base y la de prueba local (ot-odoo-pg) comparten el Odoo de staging y sus
 # ids se repiten: con prefijo, el P-1 de acá no reusa el OT-APP-1 de la otra.
-os.environ["ODOO_REF_PREFIJO"] = "NEON-"
+os.environ["ODOO_REF_PREFIJO"] = "COPIA-"
 
 sys.path.insert(0, str(OT_ODOO))
 os.chdir(OT_ODOO)
