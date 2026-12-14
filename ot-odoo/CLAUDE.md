@@ -70,7 +70,17 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
   "Enviar a Odoo" avisa con un `confirm` ("las N tareas pasan a FALTA OK
   CLIENTE") y se puede cancelar; si Odoo falla no cambia nada.
 - Si Odoo está caído o rechaza, el borrador queda intacto y se muestra el
-  motivo. Los montos aceptan formato AR (`1.234,56`).
+  motivo.
+- **Anular envío** (2026-12-14, `POST /presupuestos/<id>/anular-envio`, botón en la vista
+  EN_ODOO con `confirm()`): para un envío por error. Primero Odoo
+  (`odoo_client.anular_presupuesto` → `aleste_anular_desde_app`, ver `odoo/CLAUDE.md`); si
+  Odoo lo rechaza (enviado al cliente, confirmado, con facturas o compras) no cambia nada y muestra el
+  motivo. Si anda: presupuesto a BORRADOR (sin `odoo_order_id`/`odoo_name`/`enviado_en`) y
+  las tareas que estén en FALTA OK CLIENTE vuelven a PARA FACTURAR (`presupuestado` no se
+  toca: viene del Sheet). Idempotente (pedido inexistente o ya anulado = éxito). Reenviar
+  crea otro pedido. Si una persona cancela o borra el pedido en Odoo, la app no se
+  entera sola (1.6), pero "Anular envío" igual libera las tareas (pedido cancelado o
+  inexistente = éxito). Los montos aceptan formato AR (`1.234,56`).
 - Tests: `tests/test_presupuestos.py` (Odoo simulado). Para correr la suite
   hace falta `SYNC_TOKEN` en el entorno (acá no hay `.env`):
   `SYNC_TOKEN=x ../ot/.venv/Scripts/python.exe -m pytest tests`.

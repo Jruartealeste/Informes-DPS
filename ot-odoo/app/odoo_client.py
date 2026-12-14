@@ -207,3 +207,22 @@ def crear_presupuesto(
     nuevo = _llamar("sale.order", "create", vals_list=[vals])[0]
     nombre = _llamar("sale.order", "read", ids=[nuevo], fields=["name"])[0]["name"]
     return PresupuestoOdoo(nuevo, nombre, creado=True)
+
+
+def anular_presupuesto(order_id: int, ref: str) -> None:
+    """Anula en Odoo un presupuesto enviado por error (aleste_presupuesto
+    1.6.0, `aleste_anular_desde_app`): solo si sigue en borrador y es el de
+    esta ref; lo cancela y libera la ref para poder reenviarlo. Si Odoo lo
+    rechaza (enviado al cliente, confirmado, con facturas o compras) levanta OdooError y no
+    cambia nada.
+
+    Idempotente: si el pedido ya no existe en Odoo, o ya está cancelado y con
+    la ref liberada (un reintento después de un error de la app), no hace nada."""
+    leido = _llamar(
+        "sale.order", "search_read", domain=[["id", "=", order_id]], fields=["state", "aleste_ref"], limit=1
+    )
+    if not leido:
+        return
+    if leido[0]["state"] == "cancel" and leido[0]["aleste_ref"] != ref:
+        return
+    _llamar("sale.order", "aleste_anular_desde_app", ids=[order_id], ref=ref)

@@ -444,6 +444,31 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
     return None
 
 
+@router.post("/presupuestos/{presupuesto_id}/anular-envio")
+def anular_envio(presupuesto_id: int, request: Request, db: Session = Depends(get_db)):
+    """Deshace un envío por error (decidido con Javier 2026-12-14): primero
+    Odoo (cancela la cotización si sigue sin confirmar); recién si anduvo, el
+    presupuesto vuelve a BORRADOR y sus tareas a PARA FACTURAR."""
+    p = _presupuesto_o_404(db, presupuesto_id)
+    if p.estado != EstadoPresupuesto.EN_ODOO:
+        raise HTTPException(409, "Solo se anula el envío de un presupuesto que está en Odoo.")
+    if p.odoo_order_id is not None:
+        try:
+            odoo_client.anular_presupuesto(p.odoo_order_id, odoo_client.ref_presupuesto(p.id))
+        except odoo_client.OdooError as exc:
+            return _render_detalle(request, db, p, error=f"No se pudo anular en Odoo: {exc}")
+    p.estado = EstadoPresupuesto.BORRADOR
+    p.odoo_order_id = None
+    p.odoo_name = None
+    p.enviado_en = None
+    for i in p.items:
+        # Solo las que el envío movió; `presupuestado` viene del Sheet y no se toca.
+        if i.tarea is not None and i.tarea.estado_facturacion == EstadoFacturacion.FALTA_OK_CLIENTE:
+            i.tarea.estado_facturacion = EstadoFacturacion.PARA_FACTURAR
+    db.commit()
+    return RedirectResponse(f"/presupuestos/{p.id}", status_code=303)
+
+
 @router.post("/presupuestos/{presupuesto_id}/eliminar")
 def eliminar(presupuesto_id: int, db: Session = Depends(get_db)):
     p = _presupuesto_o_404(db, presupuesto_id)

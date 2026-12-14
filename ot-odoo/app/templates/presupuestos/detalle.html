@@ -340,6 +340,10 @@
         </p>
         <a href="/odoo/ingresar?next={{ ('/odoo/action-sale.action_quotations_with_onboarding/' ~ p.odoo_order_id)|urlencode }}" target="_blank" rel="noopener" class="btn btn--primary pd-enviar">Abrir en Odoo</a>
         {% if p.notas %}<p class="pd-notas-fijas">{{ p.notas }}</p>{% endif %}
+        <form method="post" action="/presupuestos/{{ p.id }}/anular-envio"
+              onsubmit="return confirm('¿Anular el envío? Se cancela {{ p.odoo_name }} en Odoo (solo si sigue en borrador allá) y las tareas vuelven a PARA FACTURAR. El presupuesto queda en borrador.');">
+          <button type="submit" class="pd-eliminar">Anular envío (enviado por error)</button>
+        </form>
       </div>
     </aside>
   </div>

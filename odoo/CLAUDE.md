@@ -496,6 +496,15 @@ duplica). La analítica (planes y cuentas) ya viene con `base.group_user`.
   facturas (viene con Ventas, solo lectura). Los presupuestos que arma quedan con él de
   vendedor, y **el PDF no muestra vendedor** (decidido con Javier 2026-12-10: se oculta en
   `report/sale_report.xml`, `aleste_presupuesto` 1.5.2; verificado renderizando el PDF).
+- **Excepción: anular un envío por error** (`aleste_presupuesto` 19.0.1.6.0, decidido con
+  Javier 2026-12-14): método público `sale.order.aleste_anular_desde_app(ref)`
+  (`models/integracion.py`). Solo si `aleste_ref == ref` (lo creó la app), el pedido está en
+  borrador (o ya cancelado; "enviado" no, porque ya le llegó al cliente) y no tiene facturas ni compras; si no, `UserError`. Deja
+  la ref en el chatter, **libera `aleste_ref`** (si no, un reenvío de la app reusaría el
+  pedido cancelado) y cancela por `_action_cancel()`. `action_cancel`/`unlink` siguen
+  negados: `_negar` solo se saltea con `env.su` (sudo del servidor, imposible por la API);
+  **no** usar un flag de contexto, que la API JSON-2 deja mandar. Probado en
+  `probar_usuario_integracion.py` (positivo, otra ref, enviado, confirmado, sin ref).
 - **Crear / ajustar**: `python tools/crear_usuario_integracion.py` (idempotente; `--rotar`
   genera una key nueva). Sin key nueva no toca la existente. La key se genera con
   `odoo shell` (la UI no sirve: solo el admin entra con clave) y se guarda en `odoo/.env`

@@ -462,3 +462,86 @@ def test_cuenta_analitica_usa_el_prefijo_de_referencias(monkeypatch):
     monkeypatch.setattr(odoo_client, "_llamar", falso)
     assert odoo_client.cuenta_analitica_ot({"id": 9, "numero": "4173", "titulo": None}) == 41
     assert buscado["dominio"] == [["aleste_ref", "=", "NEON-OT-INT-9"]]
+
+
+# --- Anular un envío por error (2026-12-14) ---
+
+def _enviar(client, db_session, tareas, monkeypatch, order_id=77):
+    def falso(**k):
+        falso.llamadas += 1
+        return odoo_client.PresupuestoOdoo(id=order_id + falso.llamadas - 1, name=f"S{order_id + falso.llamadas - 1:05d}", creado=True)
+
+    falso.llamadas = 0
+    monkeypatch.setattr(odoo_client, "crear_presupuesto", falso)
+    monkeypatch.setattr(odoo_client, "listar_clientes", lambda *a, **k: [{"id": 9, "name": "ALUAR SA", "vat": "30"}])
+    p = _armar(client, db_session, [tareas[0].id])
+    data = _form(p, accion="enviar", odoo_partner_id="9", precio=["100"], cantidad=["1"], links=[""])
+    assert client.post(f"/presupuestos/{p.id}", data=data, follow_redirects=False).status_code == 303
+    return p.id, falso
+
+
+def test_anular_envio_vuelve_a_borrador_y_libera_las_tareas(client, db_session, tareas, monkeypatch):
+    pid, crear = _enviar(client, db_session, tareas, monkeypatch)
+    assert f'action="/presupuestos/{pid}/anular-envio"' in client.get(f"/presupuestos/{pid}").text
+    anulados = []
+    monkeypatch.setattr(odoo_client, "anular_presupuesto", lambda order_id, ref: anulados.append((order_id, ref)))
+    r = client.post(f"/presupuestos/{pid}/anular-envio", follow_redirects=False)
+    assert r.status_code == 303
+    assert anulados == [(77, f"OT-APP-{pid}")]
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, pid)
+    assert p.estado == EstadoPresupuesto.BORRADOR
+    assert p.odoo_order_id is None and p.odoo_name is None and p.enviado_en is None
+    assert p.items[0].tarea.estado_facturacion == EstadoFacturacion.PARA_FACTURAR
+
+    # Se puede volver a enviar y crea otro pedido en Odoo.
+    p = db_session.get(Presupuesto, pid)
+    data = _form(p, accion="enviar", odoo_partner_id="9", precio=["100"], cantidad=["1"], links=[""])
+    assert client.post(f"/presupuestos/{pid}", data=data, follow_redirects=False).status_code == 303
+    assert crear.llamadas == 2
+    db_session.expire_all()
+    assert db_session.get(Presupuesto, pid).odoo_order_id == 78
+
+
+def test_anular_envio_rechazado_por_odoo_no_cambia_nada(client, db_session, tareas, monkeypatch):
+    pid, _ = _enviar(client, db_session, tareas, monkeypatch)
+
+    def rechaza(order_id, ref):
+        raise odoo_client.OdooError("Odoo respondió 422: S00077 ya está confirmado en Odoo: anulalo desde Odoo.")
+
+    monkeypatch.setattr(odoo_client, "anular_presupuesto", rechaza)
+    r = client.post(f"/presupuestos/{pid}/anular-envio")
+    assert r.status_code == 422 and "ya está confirmado" in r.text
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, pid)
+    assert p.estado == EstadoPresupuesto.EN_ODOO and p.odoo_order_id == 77
+    assert p.items[0].tarea.estado_facturacion == EstadoFacturacion.FALTA_OK_CLIENTE
+
+
+def test_anular_envio_de_un_borrador_da_409(client, db_session, tareas):
+    p = _armar(client, db_session, [tareas[0].id])
+    assert client.post(f"/presupuestos/{p.id}/anular-envio").status_code == 409
+
+
+@pytest.mark.parametrize(
+    "en_odoo, espera_llamada",
+    [
+        ([], False),  # ya no existe en Odoo
+        ([{"id": 5, "state": "cancel", "aleste_ref": False}], False),  # ya anulado (reintento)
+        ([{"id": 5, "state": "draft", "aleste_ref": "OT-APP-3"}], True),
+        ([{"id": 5, "state": "cancel", "aleste_ref": "OT-APP-3"}], True),  # lo canceló una persona: liberar la ref
+    ],
+)
+def test_odoo_client_anular_es_idempotente(monkeypatch, en_odoo, espera_llamada):
+    llamadas = []
+
+    def falso(modelo, metodo, **p):
+        llamadas.append(metodo)
+        if metodo == "search_read":
+            return en_odoo
+        assert metodo == "aleste_anular_desde_app" and p == {"ids": [5], "ref": "OT-APP-3"}
+        return True
+
+    monkeypatch.setattr(odoo_client, "_llamar", falso)
+    odoo_client.anular_presupuesto(5, "OT-APP-3")
+    assert ("aleste_anular_desde_app" in llamadas) == espera_llamada
