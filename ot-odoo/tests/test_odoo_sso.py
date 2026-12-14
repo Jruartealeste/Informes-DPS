@@ -44,6 +44,15 @@ def test_ingresar_redirige_a_odoo_con_token(client, monkeypatch):
     assert payload["email"]
 
 
+def test_ingresar_no_manda_el_token_a_un_odoo_no_permitido(client, monkeypatch):
+    monkeypatch.setattr(settings, "sso_odoo_secret", SECRETO)
+    monkeypatch.setattr(settings, "odoo_url", "https://odoo.trucho.com")
+    monkeypatch.setattr(settings, "odoo_hosts_permitidos", "odoo.aleste.ar")
+    resp = client.get("/odoo/ingresar", follow_redirects=False)
+    assert resp.status_code == 503
+    assert "location" not in resp.headers
+
+
 def test_ingresar_sin_secreto_da_503(client, monkeypatch):
     monkeypatch.setattr(settings, "sso_odoo_secret", None)
     assert client.get("/odoo/ingresar", follow_redirects=False).status_code == 503

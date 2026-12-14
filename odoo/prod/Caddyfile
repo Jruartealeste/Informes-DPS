@@ -1,0 +1,22 @@
+# Proxy HTTPS de Odoo en producción (plan 4.4). Caddy saca y renueva solo el
+# certificado de Let's Encrypt para ODOO_DOMINIO (el registro A tiene que
+# apuntar ya al servidor y los puertos 80/443 estar abiertos).
+{$ODOO_DOMINIO} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# El administrador de bases ya está apagado (list_db = False); esto es una
+	# segunda llave: desde internet no se llega ni a la pantalla.
+	@gestor_bases path /web/database/*
+	respond @gestor_bases 404
+
+	# Con workers, el websocket lo atiende el proceso gevent (gevent_port).
+	reverse_proxy /websocket odoo:8072
+	reverse_proxy odoo:8069
+}

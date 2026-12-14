@@ -1,0 +1,36 @@
+# Producción (plan 4.4): se usa SOBRE docker-compose.yml, nunca solo.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# (tools/instalar.sh y tools/respaldar.sh lo hacen solos con ODOO_ENTORNO=prod).
+# Misma imagen fijada que staging. Odoo y Postgres siguen sin puerto público:
+# lo único expuesto a internet es Caddy (80/443), que saca el certificado HTTPS
+# solo para ODOO_DOMINIO. Valores en odoo/.env del servidor.
+
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${ODOO_DB_PASSWORD:?falta ODOO_DB_PASSWORD en odoo/.env}
+
+  odoo:
+    environment:
+      PASSWORD: ${ODOO_DB_PASSWORD:?falta ODOO_DB_PASSWORD en odoo/.env}
+      # URL pública de la app OT (Vercel): a dónde manda aleste_login para entrar.
+      ALESTE_APP_URL: ${ALESTE_APP_URL:?falta ALESTE_APP_URL en odoo/.env}
+
+  caddy:
+    image: caddy:2.10.2
+    depends_on: [odoo]
+    environment:
+      ODOO_DOMINIO: ${ODOO_DOMINIO:?falta ODOO_DOMINIO en odoo/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./prod/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

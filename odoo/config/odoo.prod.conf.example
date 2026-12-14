@@ -1,0 +1,29 @@
+; Plantilla de PRODUCCIÓN (plan 4.4). tools/instalar.sh, con ODOO_ENTORNO=prod en
+; odoo/.env, genera config/odoo.conf (no versionado) reemplazando los marcadores
+; __ADMIN_PASSWD__, __DB_PASSWORD__ y __DB__ con los valores de odoo/.env.
+; Diferencias con staging: detrás de Caddy (proxy_mode), con workers (y el puerto
+; gevent para /websocket), contraseña de Postgres propia y sin demo.
+[options]
+addons_path = /mnt/extra-addons,/mnt/vendor/odoo-argentina,/mnt/vendor/odoo-argentina-ce,/mnt/vendor/account-payment,/mnt/vendor/account-financial-tools,/mnt/vendor/account-invoicing
+data_dir = /var/lib/odoo
+db_host = db
+db_port = 5432
+db_user = odoo
+db_password = __DB_PASSWORD__
+admin_passwd = __ADMIN_PASSWD__
+db_name = __DB__
+; Una sola base y sin el administrador de bases expuesto a internet.
+dbfilter = ^__DB__$
+list_db = False
+; Detrás de Caddy: toma host y esquema (https) de X-Forwarded-*.
+proxy_mode = True
+; VPS de 2 vCPU / 4 GB: 3 workers + 1 de cron. Con workers > 0 el chat y las
+; notificaciones (/websocket) los atiende el proceso gevent en este puerto.
+workers = 3
+max_cron_threads = 1
+gevent_port = 8072
+limit_memory_soft = 671088640
+limit_memory_hard = 805306368
+limit_time_cpu = 120
+limit_time_real = 240
+log_level = info

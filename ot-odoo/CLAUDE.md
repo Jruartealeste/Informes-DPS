@@ -57,7 +57,10 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
 - **Cliente HTTP** `app/odoo_client.py` (API JSON-2, bearer key): único lugar
   que habla con Odoo. Idempotente: el presupuesto se crea con
   `aleste_ref = OT-APP-<id>` (único en Odoo), un reintento devuelve el
-  existente. Se niega a hablar con un Odoo que no sea localhost.
+  existente. Se niega a hablar con un Odoo que no sea localhost **salvo** que su host
+  esté en `ODOO_HOSTS_PERMITIDOS` (coma, vacío por defecto) y la URL sea https
+  (2026-12-14, plan 4.4: Odoo de producción en un VPS propio). `/odoo/ingresar` aplica la
+  misma regla antes de mandar el token (503 si no).
   **Prefijo de referencias** (`ODOO_REF_PREFIJO`, default vacío, 2026-12-14):
   `OT-APP-<id>` y `OT-INT-<id>` usan ids de la base de la app, así que dos
   bases contra un mismo Odoo chocan (el P-1 de una reusaba el `OT-APP-1` =

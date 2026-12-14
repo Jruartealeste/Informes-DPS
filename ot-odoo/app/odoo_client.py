@@ -2,8 +2,10 @@
 pasa por acá, para que un cambio de versión toque un solo archivo.
 
 POST {ODOO_URL}/json/2/<modelo>/<método> con `Authorization: bearer <key>`.
-Guardarraíl: esta copia (ot-odoo) trabaja solo en local, así que se niega a
-hablar con un Odoo que no sea localhost.
+Guardarraíl: solo habla con un Odoo local o con uno remoto que esté nombrado en
+ODOO_HOSTS_PERMITIDOS, y a ese únicamente por https (plan 4.4: Odoo de producción
+en un VPS propio; decidido con Javier 2026-12-14). La key y el token de ingreso
+no salen nunca hacia un host que no se haya nombrado a propósito.
 """
 import time
 from dataclasses import dataclass
@@ -37,9 +39,26 @@ class PresupuestoOdoo:
     creado: bool  # False = ya existía (reintento), no se duplicó
 
 
+_HOSTS_LOCALES = ("127.0.0.1", "localhost", "::1")
+
+
+def verificar_odoo_url() -> None:
+    """Falla si ODOO_URL no es un Odoo local ni un host permitido por https."""
+    url = urlparse(settings.odoo_url)
+    if url.hostname in _HOSTS_LOCALES:
+        return
+    permitidos = {h.strip().lower() for h in settings.odoo_hosts_permitidos.split(",") if h.strip()}
+    if url.hostname not in permitidos:
+        raise OdooError(
+            f"ODOO_URL apunta a {settings.odoo_url!r}, que no está en ODOO_HOSTS_PERMITIDOS: "
+            "solo se habla con un Odoo local o con uno nombrado ahí."
+        )
+    if url.scheme != "https":
+        raise OdooError(f"ODOO_URL apunta a {settings.odoo_url!r}: a un Odoo remoto solo por https.")
+
+
 def _llamar(modelo: str, metodo: str, **params):
-    if urlparse(settings.odoo_url).hostname not in ("127.0.0.1", "localhost", "::1"):
-        raise OdooError(f"ODOO_URL apunta a {settings.odoo_url!r}: esta copia solo trabaja contra un Odoo local.")
+    verificar_odoo_url()
     if not settings.odoo_api_key:
         raise OdooError("Falta ODOO_API_KEY en el .env.")
     try:

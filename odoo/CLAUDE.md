@@ -10,6 +10,14 @@ Solo **staging local** (Docker en la máquina de Javier). Nada en
 producción, ningún dato real cargado. Advertys sigue siendo el sistema
 oficial y nada de acá lo toca.
 
+**Producción (plan 4.4, decidido con Javier 2026-12-14):** un VPS propio con el mismo
+Docker (`docker-compose.prod.yml` encima del de staging, Caddy para HTTPS, subdominio de
+`aleste.ar`) y una base **nueva**, no una copia de staging. `ODOO_ENTORNO=prod` en el `.env`
+del servidor hace que `instalar.sh`, `respaldar.sh` y `restaurar.sh` usen la plantilla
+`config/odoo.prod.conf.example` y el compose de producción. Paso a paso, seguridad y
+respaldo: `prod/PUESTA_EN_MARCHA.md`. Sin cambios para staging: sin `ODOO_ENTORNO` todo
+sigue igual.
+
 ## Reparto de responsabilidades
 
 **Fuente de verdad (decidido con Javier, 2026-12-10, plan 3.3):** desde el corte de libros,

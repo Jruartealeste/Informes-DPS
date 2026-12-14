@@ -32,9 +32,13 @@ class Settings(BaseSettings):
 
     # Integración con Odoo (solo en la copia ot-odoo, 2026-12-02). La API
     # JSON-2 de Odoo 19 se llama con una API key del usuario técnico. Sin
-    # key, los presupuestos se arman pero no se pueden enviar. Solo acepta
-    # Odoo en localhost (ver app/odoo_client.py).
+    # key, los presupuestos se arman pero no se pueden enviar. Acepta Odoo en
+    # localhost o en un host de ODOO_HOSTS_PERMITIDOS, y a ese solo por https
+    # (ver app/odoo_client.py).
     odoo_url: str = "http://127.0.0.1:8069"
+    # Hosts remotos de Odoo permitidos, separados por coma (p.ej. "odoo.aleste.ar").
+    # Vacío = solo localhost.
+    odoo_hosts_permitidos: str = ""
     # Ingreso unificado con Odoo: sin sesión, /auth/login manda directo a Google
     # (si ya hay sesión de Google, entra sin pantalla intermedia).
     login_directo_google: bool = False

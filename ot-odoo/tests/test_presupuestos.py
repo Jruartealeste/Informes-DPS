@@ -237,8 +237,22 @@ def test_odoo_client_se_niega_a_hablar_con_un_odoo_remoto(monkeypatch):
 
     monkeypatch.setattr(settings, "odoo_url", "https://erp.ejemplo.com")
     monkeypatch.setattr(settings, "odoo_api_key", "k")
-    with pytest.raises(odoo_client.OdooError, match="solo trabaja contra un Odoo local"):
+    monkeypatch.setattr(settings, "odoo_hosts_permitidos", "odoo.aleste.ar")
+    with pytest.raises(odoo_client.OdooError, match="no está en ODOO_HOSTS_PERMITIDOS"):
         odoo_client._llamar("res.partner", "search", domain=[])
+
+
+def test_odoo_client_acepta_un_host_permitido_solo_por_https(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "odoo_hosts_permitidos", " Odoo.Aleste.ar ,otro.ejemplo.com")
+    monkeypatch.setattr(settings, "odoo_url", "http://odoo.aleste.ar")
+    with pytest.raises(odoo_client.OdooError, match="solo por https"):
+        odoo_client.verificar_odoo_url()
+    monkeypatch.setattr(settings, "odoo_url", "https://odoo.aleste.ar")
+    odoo_client.verificar_odoo_url()
+    monkeypatch.setattr(settings, "odoo_url", "http://localhost:8069")
+    odoo_client.verificar_odoo_url()
 
 
 def test_enter_en_un_campo_guarda_y_no_quita_el_primer_item(client, db_session, tareas):
