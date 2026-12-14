@@ -354,7 +354,7 @@ def duplicar_form(tarea_id: int, request: Request, ot: str = "misma", db: Sessio
                 "detalle": t.detalle,
                 "pedido_por": t.pedido_por or "",
                 "link_drive": t.link_drive or "",
-                "presupuestado": bool(t.presupuestado),
+                "presupuestado": t.presupuestado,  # None = sin elegir: obliga a elegir al guardar
             },
             "estados": [(e.name, ESTADO_LABELS[e]) for e in EstadoTarea],
             "facturaciones": [(f.name, FACTURACION_LABELS[f]) for f in EstadoFacturacion],
@@ -449,6 +449,7 @@ def _validar_campos_obligatorios(
     tipos: list[str],
     responsable_ids: set[int],
     detalle: str,
+    presupuestado: str = "",
 ):
     """Respaldo server-side de los obligatorios de la sheet de tarea (ver
     ot/CLAUDE.md) — la sheet ya bloquea el guardado del lado del cliente,
@@ -467,6 +468,11 @@ def _validar_campos_obligatorios(
         faltantes.append("tipo de tarea")
     if not responsable_ids:
         faltantes.append("responsables")
+    # Presupuestado Sí/No es obligatorio al guardar (decidido con Javier
+    # 2026-12-14). Es solo una marca: una tarea en "No" igual puede terminar
+    # en un presupuesto, y al enviarlo a Odoo pasa a "Sí".
+    if presupuestado.strip().lower() not in ("si", "no"):
+        faltantes.append("presupuestado (Sí o No)")
     if faltantes:
         raise HTTPException(422, f"Faltan campos obligatorios: {', '.join(faltantes)}.")
 
@@ -539,7 +545,7 @@ def crear_tarea(
 ):
     tipos_lista = [x.strip() for x in tipos.split(",") if x.strip()]
     responsables = parse_ids(responsable_ids)
-    _validar_campos_obligatorios(True, ot_numero, fecha_pedido, tipos_lista, responsables, detalle)
+    _validar_campos_obligatorios(True, ot_numero, fecha_pedido, tipos_lista, responsables, detalle, presupuestado)
 
     cliente = cliente_activo(request, db)
     # El número vino de "+ Nueva" / "Duplicar → OT nueva" (se calcula al abrir, sin
@@ -611,7 +617,7 @@ def editar_tarea(
     tipos_lista = [x.strip() for x in tipos.split(",") if x.strip()]
     responsables = parse_ids(responsable_ids)
     _validar_campos_obligatorios(
-        tarea.ot_interna_id is None, ot_numero, fecha_pedido, tipos_lista, responsables, detalle
+        tarea.ot_interna_id is None, ot_numero, fecha_pedido, tipos_lista, responsables, detalle, presupuestado
     )
 
     if tarea.ot_interna_id is None:

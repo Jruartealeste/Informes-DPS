@@ -3758,3 +3758,20 @@ select.chip-fac {
   .pd-bloque--terceros .pd-campo { flex: 1 1 110px; }
   .pd-in--corto { width: 100%; }
 }
+
+/* Presupuestado Sí/No (obligatorio, 2026-12-14): dos opciones, ninguna marcada de entrada. */
+.seg-sino { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.seg-sino__op { position: relative; }
+.seg-sino__op input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg-sino__op span { display: block; padding: 5px 14px; font-size: 13px; color: var(--muted); }
+.seg-sino__op + .seg-sino__op span { border-left: 1px solid var(--line-strong); }
+.seg-sino__op input:checked + span { background: var(--accent-soft, var(--surface2)); color: var(--text); font-weight: 600; }
+.seg-sino__op input:focus-visible + span { outline: 2px solid var(--accent, var(--text)); outline-offset: -2px; }
+.seg-sino:has(input:user-invalid) { border-color: var(--warn); }
+
+/* Tarea dentro de un presupuesto (2026-12-14): link al presupuesto y su estado. */
+a.cell-presup--link { font-family: var(--mono); text-decoration: none; color: var(--accent); }
+a.cell-presup--link:hover { text-decoration: underline; }
+a.cell-presup--link.is-facturado { color: var(--ok-text); }
+.tarea-presup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; }
+.factura-block__valor { margin-top: 4px; font: 13px var(--mono); color: var(--text); }

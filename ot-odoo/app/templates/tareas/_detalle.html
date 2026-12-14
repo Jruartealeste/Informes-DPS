@@ -144,13 +144,14 @@
             </div>
           </div>
           <div class="field field--fixed">
-            <div class="field__label">Presupuestado</div>
-            {% set presu_actual = det.presupuestado if det and det.presupuestado else (p.presupuestado if p and not det else false) %}
-            <label class="check-toggle">
-              <input type="checkbox" class="check-toggle__input" {{ "checked" if presu_actual }}>
-              <input type="hidden" name="presupuestado" value="{{ 'si' if presu_actual else 'no' }}">
-              <span class="check-toggle__text">{{ "Si" if presu_actual else "No" }}</span>
-            </label>
+            <div class="field__label" id="lbl-presupuestado">Presupuestado <span class="field__req">*</span></div>
+            {# Obligatorio elegir (2026-12-14): sin valor previo no viene ninguno marcado.
+               Se puede cambiar; una tarea en "No" igual puede ir a un presupuesto. #}
+            {% set presu_actual = det.presupuestado if det else (p.presupuestado if p else none) %}
+            <div class="seg-sino" role="radiogroup" aria-labelledby="lbl-presupuestado">
+              <label class="seg-sino__op"><input type="radio" name="presupuestado" value="si" required {{ "checked" if presu_actual is sameas true }}><span>Sí</span></label>
+              <label class="seg-sino__op"><input type="radio" name="presupuestado" value="no" required {{ "checked" if presu_actual is sameas false }}><span>No</span></label>
+            </div>
           </div>
         </div>
 

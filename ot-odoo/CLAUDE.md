@@ -132,7 +132,7 @@ detalle de uno. Si Odoo no responde, la pantalla anda igual con lo último leíd
 - Probado contra el Odoo local: P-5 (S00040, factura FA-A 00001-00000014) cerró sus 3 tareas
   por el camino de asociación por orden; P-6 (S00041) con una factura posteada y otra en
   borrador quedó `FACTURADO 1/2` y cerró solo la tarea posteada; al postear la segunda,
-  `FACTURADO` y las dos cerradas. Tests en `tests/test_presupuestos.py` (218 en total).
+  `FACTURADO` y las dos cerradas. Tests en `tests/test_presupuestos.py` (220 en total).
 - Las fechas de la vista del presupuesto salen en hora de Argentina (filtro `hora_ar`,
   `templating.py`); antes "Enviado a Odoo el" mostraba UTC.
 - **La tarea muestra su presupuesto** (2026-12-14): en Tareas la columna "Presup" lleva
@@ -145,6 +145,15 @@ detalle de uno. Si Odoo no responde, la pantalla anda igual con lo último leíd
   una tarea facturada aparece CERRADO sin pasar por Presupuestos. Si Odoo no responde, Tareas
   anda igual sin aviso (el aviso lo da Presupuestos). Ojo: los presupuestos ya facturados
   completos antes de esta migración llenan su factura por línea recién al abrir Presupuestos.
+
+## Presupuestado Sí/No obligatorio (2026-12-14)
+
+Decidido con Javier: al guardar una tarea (crear o editar) hay que elegir **Presupuestado
+Sí o No**; el checkbox (que mandaba "no" por defecto) pasó a dos opciones sin ninguna marcada
+si la tarea no tiene valor (`required` nativo + `_validar_campos_obligatorios`, 422 si falta).
+Es solo una marca y se puede cambiar: una tarea en "No" igual aparece en *Por presupuestar*
+y, al enviarse a Odoo, pasa a "Sí". Las tareas viejas con valor vacío obligan a elegir la
+próxima vez que se editen. Duplicar copia el valor de la original (vacío sigue vacío).
 
 ## Qué se sacó y qué se quedó (2026-12-02)
 

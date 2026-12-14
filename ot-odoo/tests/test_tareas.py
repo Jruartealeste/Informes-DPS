@@ -21,7 +21,7 @@ def test_crear_tarea_nueva_ot(client, db_session):
             "fecha_pedido": "2026-08-01",
             "pedido_por": "marina",
             "tipos": "diseño",
-            "responsable_ids": f"{fer.id},{juli.id}",
+            "presupuestado": "no", "responsable_ids": f"{fer.id},{juli.id}",
             "estado_facturacion": "SIN_FACTURAR",
         },
     )
@@ -38,7 +38,7 @@ def test_crear_tarea_nueva_ot(client, db_session):
 def test_fecha_de_pedido_en_formato_argentino(client, db_session):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     datos = {"ot_numero": "4201", "ot_titulo": "Fecha", "detalle": "Fecha dd/mm", "tipos": "diseño",
-             "responsable_ids": str(fer.id)}
+             "presupuestado": "no", "responsable_ids": str(fer.id)}
 
     assert client.post("/tareas", data={**datos, "fecha_pedido": "31/02/2026"}).status_code == 422
     r = client.post("/tareas", data={**datos, "fecha_pedido": "5/10/2026"})
@@ -58,7 +58,7 @@ def test_tarea_con_ot_ambigua_no_crea_ot_interna(client, db_session):
             "detalle": "Video institucional",
             "fecha_pedido": "2026-08-01",
             "tipos": "produccion",
-            "responsable_ids": str(fer.id),
+            "presupuestado": "no", "responsable_ids": str(fer.id),
         },
     )
     tarea = db_session.query(Tarea).filter_by(detalle="Video institucional").one()
@@ -115,7 +115,7 @@ def test_editar_tarea(client, db_session):
             "detalle": "Tarea editada",
             "fecha_pedido": "2026-08-01",
             "tipos": "diseño",
-            "responsable_ids": str(fer.id),
+            "presupuestado": "no", "responsable_ids": str(fer.id),
             "estado_facturacion": "PARA_FACTURAR",
         },
     )
@@ -159,7 +159,7 @@ def test_no_se_puede_cambiar_ot_ya_asignada(client, db_session):
             "detalle": "Tarea con OT fija",
             "fecha_pedido": "2026-08-01",
             "tipos": "diseño",
-            "responsable_ids": str(fer.id),
+            "presupuestado": "no", "responsable_ids": str(fer.id),
         },
     )
     assert r.status_code == 200
@@ -347,7 +347,7 @@ def test_crear_tarea_deja_drawer_abierto_en_modo_edicion(client, db_session):
             "detalle": "Tarea que queda abierta",
             "fecha_pedido": "2026-08-01",
             "tipos": "diseño",
-            "responsable_ids": str(fer.id),
+            "presupuestado": "no", "responsable_ids": str(fer.id),
         },
     )
     assert r.status_code == 200
@@ -412,6 +412,7 @@ def test_duplicar_ot_nueva_dos_aperturas_no_comparten_ot(client, db_session):
         r = Responsable(nombre="Resp"); db_session.add(r)
     db_session.commit()
     base["responsable_ids"] = str(r.id)
+    base["presupuestado"] = "no"
     assert client.post("/tareas", data=base).status_code == 200
     assert client.post("/tareas", data=base).status_code == 200
     numeros = sorted(o.numero_interno for o in db_session.query(OtInterna).all())
@@ -426,7 +427,7 @@ def test_detalle_vacio_es_422_al_crear_y_editar(client, db_session):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     ot_numero = "4290"
     completo = {"ot_numero": ot_numero, "ot_titulo": "Título de prueba", "fecha_pedido": "2026-10-07", "tipos": "diseño",
-                "responsable_ids": str(fer.id)}
+                "presupuestado": "no", "responsable_ids": str(fer.id)}
     assert client.post("/tareas", data={**completo, "detalle": "   "}).status_code == 422
     assert db_session.query(Tarea).count() == 0
 
@@ -460,7 +461,7 @@ def test_estado_vacio_sigue_siendo_sin_estado(client, db_session):
 def _form_edicion(db_session, numero, **extra):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     return {"ot_numero": numero, "ot_titulo": "Título de prueba", "detalle": "Original", "fecha_pedido": "2026-10-07", "tipos": "diseño",
-            "responsable_ids": str(fer.id), **extra}
+            "presupuestado": "no", "responsable_ids": str(fer.id), **extra}
 
 
 def test_editar_con_version_vieja_da_409_y_no_pisa(client, db_session):
@@ -506,7 +507,7 @@ def test_recuperar_numero_anterior_no_corre_la_secuencia(client, db_session):
     from app.routers.ordenes_trabajo import siguiente_numero_interno
 
     base = {"detalle": "Tarea", "fecha_pedido": "2026-10-27", "tipos": "diseño", "ot_titulo": "OT",
-            "responsable_ids": str(db_session.query(Responsable).filter_by(nombre="fer").one().id)}
+            "presupuestado": "no", "responsable_ids": str(db_session.query(Responsable).filter_by(nombre="fer").one().id)}
     assert client.post("/tareas", data={**base, "ot_numero": "4700"}).status_code == 200
     assert client.post("/tareas", data={**base, "ot_numero": "3987", "ot_titulo": "Recuperada"}).status_code == 200
     ot = db_session.query(OtInterna).filter_by(numero_interno="3987").one()
@@ -525,7 +526,7 @@ def test_ot_interna_nueva_exige_titulo_corto(client, db_session):
     from app.models import OtInterna
 
     base = {"ot_numero": "4501", "detalle": "Tarea", "fecha_pedido": "2026-10-14", "tipos": "diseño",
-            "responsable_ids": str(db_session.query(Responsable).filter_by(nombre="fer").one().id)}
+            "presupuestado": "no", "responsable_ids": str(db_session.query(Responsable).filter_by(nombre="fer").one().id)}
     r = client.post("/tareas", data=base)
     assert r.status_code == 422 and "falta el título" in r.text
     r = client.post("/tareas", data={**base, "ot_titulo": "x" * 61})
@@ -559,7 +560,7 @@ def test_titulo_de_ot_se_edita_desde_el_detalle_y_se_ve_en_el_listado(client, db
 def test_fecha_de_vencimiento_opcional(client, db_session):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     datos = {"ot_numero": "4202", "ot_titulo": "Vence", "detalle": "Con vencimiento", "tipos": "diseño",
-             "responsable_ids": str(fer.id), "fecha_pedido": "01/10/2026"}
+             "presupuestado": "no", "responsable_ids": str(fer.id), "fecha_pedido": "01/10/2026"}
 
     assert client.post("/tareas", data={**datos, "fecha_vencimiento": "40/10/2026"}).status_code == 422
     assert client.post("/tareas", data={**datos, "fecha_vencimiento": "20/10/2026"}).status_code == 200
@@ -615,3 +616,31 @@ def test_filtro_vencidas(client, db_session):
     html = client.get("/tareas/partial?vencidas=1").text
     assert "Ya vencida" in html and "Vence mañana" in html
     assert "Vence lejos" not in html and "Sin fecha" not in html
+
+
+# --- Presupuestado Sí/No obligatorio al guardar (2026-12-14) ---
+
+def test_presupuestado_es_obligatorio_al_crear_y_editar(client, db_session):
+    fer = db_session.query(Responsable).filter_by(nombre="fer").one()
+    datos = {"ot_numero": "4600", "ot_titulo": "Presup", "detalle": "Elegir presupuestado",
+             "fecha_pedido": "01/12/2026", "tipos": "diseño", "responsable_ids": str(fer.id)}
+    r = client.post("/tareas", data=datos)
+    assert r.status_code == 422 and "presupuestado" in r.text
+    assert client.post("/tareas", data={**datos, "presupuestado": "talvez"}).status_code == 422
+    assert client.post("/tareas", data={**datos, "presupuestado": "no"}).status_code == 200
+    tarea = db_session.query(Tarea).filter_by(detalle="Elegir presupuestado").one()
+    assert tarea.presupuestado is False
+    # Se puede cambiar después.
+    edicion = {**datos, "presupuestado": "si"}
+    edicion.pop("ot_titulo")
+    assert client.patch(f"/tareas/{tarea.id}", data={**edicion, "presupuestado": ""}).status_code == 422
+    assert client.patch(f"/tareas/{tarea.id}", data=edicion).status_code == 200
+    db_session.expire_all()
+    assert db_session.get(Tarea, tarea.id).presupuestado is True
+
+
+def test_form_nuevo_trae_presupuestado_sin_elegir_y_obligatorio(client):
+    html = client.get("/tareas-nuevo").text
+    radios = re.findall(r'<input type="radio" name="presupuestado"[^>]*>', html)
+    assert len(radios) == 2
+    assert all("required" in r and "checked" not in r for r in radios)

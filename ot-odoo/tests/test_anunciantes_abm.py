@@ -22,7 +22,7 @@ def _usar(client, cliente):
 def _tarea(db_session, numero, titulo="Título"):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     return {"ot_numero": numero, "ot_titulo": titulo, "detalle": "Tarea", "fecha_pedido": "2026-10-14",
-            "tipos": "diseño", "responsable_ids": str(fer.id)}
+            "tipos": "diseño", "presupuestado": "no", "responsable_ids": str(fer.id)}
 
 
 def test_cada_anunciante_numera_por_su_cuenta(client, db_session):

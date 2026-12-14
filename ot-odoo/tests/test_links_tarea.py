@@ -7,7 +7,7 @@ from app.templating import href_externo
 def _tarea(db_session, links):
     fer = db_session.query(Responsable).filter_by(nombre="fer").one()
     return {"ot_numero": "4200", "ot_titulo": "Con links", "detalle": "Tarea con links", "fecha_pedido": "2026-10-16",
-            "tipos": "diseño", "responsable_ids": str(fer.id), "link_drive": links}
+            "tipos": "diseño", "presupuestado": "no", "responsable_ids": str(fer.id), "link_drive": links}
 
 
 def test_guarda_varios_links_sin_vacios_ni_repetidos(client, db_session):

@@ -34,7 +34,7 @@ def test_crear_tarea_con_numero_autogenerado(client, db_session):
             "detalle": "Tarea con OT autogenerada",
             "fecha_pedido": "2026-08-01",
             "tipos": "diseño",
-            "responsable_ids": str(fer.id),
+            "presupuestado": "no", "responsable_ids": str(fer.id),
         },
     )
     assert r.status_code == 200
