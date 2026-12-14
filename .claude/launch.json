@@ -42,6 +42,14 @@
         "ot-odoo/tools/qa_server.py"
       ],
       "port": 8130
+    },
+    {
+      "name": "ot-odoo-neon",
+      "runtimeExecutable": "ot/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "ot-odoo/tools/servidor_neon.py"
+      ],
+      "port": 8000
     }
   ]
 }

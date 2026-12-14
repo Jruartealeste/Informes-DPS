@@ -152,10 +152,20 @@ def _plan_ot_internas() -> int:
     return _con_cache("plan_ot", pedir)
 
 
+def ref_presupuesto(presupuesto_id: int) -> str:
+    """aleste_ref del presupuesto en Odoo (ver settings.odoo_ref_prefijo)."""
+    return f"{settings.odoo_ref_prefijo}OT-APP-{presupuesto_id}"
+
+
+def ref_ot_interna(ot_id: int) -> str:
+    """aleste_ref de la cuenta analítica de una OT interna (ver settings.odoo_ref_prefijo)."""
+    return f"{settings.odoo_ref_prefijo}OT-INT-{ot_id}"
+
+
 def cuenta_analitica_ot(ot: dict, partner_id: int | None = None) -> int:
     """Cuenta analítica de una OT interna (get-or-create por `aleste_ref`, único
     en Odoo: un reintento no duplica). ot: {id, numero, titulo}."""
-    ref = f"OT-INT-{ot['id']}"
+    ref = ref_ot_interna(ot["id"])
     # active_test=False: una cuenta archivada (OT cerrada) se reusa, no se duplica (el ref es único).
     existente = _llamar(
         "account.analytic.account", "search", domain=[["aleste_ref", "=", ref]], limit=1,

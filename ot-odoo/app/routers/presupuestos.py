@@ -406,7 +406,7 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
         return f"Elegí a qué cliente de Odoo corresponde {p.cliente.nombre}."
     try:
         res = odoo_client.crear_presupuesto(
-            ref=f"OT-APP-{p.id}",
+            ref=odoo_client.ref_presupuesto(p.id),
             partner_id=p.cliente.odoo_partner_id,
             items=[
                 {

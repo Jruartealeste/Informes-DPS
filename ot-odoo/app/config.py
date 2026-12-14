@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     # default_code del producto genérico de Odoo con el que se arman las
     # líneas de los presupuestos (lleva el IVA de venta).
     odoo_producto_ref: str = "SRV-AGENCIA"
+    # Prefijo de los aleste_ref que la app crea en Odoo (OT-APP-<id> del
+    # presupuesto, OT-INT-<id> de la cuenta analítica de cada OT). Los ids son
+    # de esta base: si dos bases de la app comparten un mismo Odoo (p.ej. la de
+    # prueba local y la copia de Neon contra staging), cada una necesita su
+    # prefijo o un "OT-APP-1" de una pisa al de la otra. Vacío = sin prefijo
+    # (lo de siempre; producción, con una sola base, no lo necesita).
+    odoo_ref_prefijo: str = ""
 
 
 settings = Settings()

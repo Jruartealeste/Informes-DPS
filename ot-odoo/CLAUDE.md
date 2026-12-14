@@ -57,7 +57,11 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
 - **Cliente HTTP** `app/odoo_client.py` (API JSON-2, bearer key): único lugar
   que habla con Odoo. Idempotente: el presupuesto se crea con
   `aleste_ref = OT-APP-<id>` (único en Odoo), un reintento devuelve el
-  existente. Se niega a hablar con un Odoo que no sea localhost. Config:
+  existente. Se niega a hablar con un Odoo que no sea localhost.
+  **Prefijo de referencias** (`ODOO_REF_PREFIJO`, default vacío, 2026-12-14):
+  `OT-APP-<id>` y `OT-INT-<id>` usan ids de la base de la app, así que dos
+  bases contra un mismo Odoo chocan (el P-1 de una reusaba el `OT-APP-1` =
+  S00004 de la otra). La copia de Neon (`tools/servidor_neon.py`) usa `NEON-`. Config:
   `ODOO_URL`, `ODOO_API_KEY` (el QA server lee de `odoo/.env` la del usuario técnico, `ODOO_INTEGRACION_API_KEY`; ver `odoo/CLAUDE.md`),
   `ODOO_PRODUCTO_REF` (default `SRV-AGENCIA`).
 - **Tras enviar**: el presupuesto queda EN_ODOO (solo lectura acá, se sigue en

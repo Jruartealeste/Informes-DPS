@@ -424,3 +424,41 @@ def test_cuenta_analitica_existente_no_se_duplica(monkeypatch):
 
     monkeypatch.setattr(odoo_client, "_llamar", falso)
     assert odoo_client.cuenta_analitica_ot({"id": 7, "numero": "1", "titulo": None}) == 88
+
+
+def test_enviar_usa_el_prefijo_de_referencias(client, db_session, tareas, monkeypatch):
+    # Dos bases de la app contra un mismo Odoo: sin prefijo, el P-1 de una
+    # reusaría el OT-APP-1 de la otra (crear_presupuesto es idempotente por ref).
+    from app.config import settings
+
+    recibido = {}
+
+    def falso(**k):
+        recibido.update(k)
+        return odoo_client.PresupuestoOdoo(id=77, name="S00077", creado=True)
+
+    monkeypatch.setattr(settings, "odoo_ref_prefijo", "NEON-")
+    monkeypatch.setattr(odoo_client, "crear_presupuesto", falso)
+    monkeypatch.setattr(odoo_client, "listar_clientes", lambda *a, **k: [{"id": 9, "name": "ALUAR SA", "vat": "30"}])
+    p = _armar(client, db_session, [tareas[0].id])
+    data = _form(p, accion="enviar", odoo_partner_id="9", precio=["100"], cantidad=["1"], links=[""])
+    r = client.post(f"/presupuestos/{p.id}", data=data, follow_redirects=False)
+    assert r.status_code == 303
+    assert recibido["ref"] == f"NEON-OT-APP-{p.id}"
+
+
+def test_cuenta_analitica_usa_el_prefijo_de_referencias(monkeypatch):
+    from app.config import settings
+
+    buscado = {}
+
+    def falso(modelo, metodo, **p):
+        if (modelo, metodo) == ("account.analytic.account", "search"):
+            buscado["dominio"] = p["domain"]
+            return [41]
+        raise AssertionError((modelo, metodo))
+
+    monkeypatch.setattr(settings, "odoo_ref_prefijo", "NEON-")
+    monkeypatch.setattr(odoo_client, "_llamar", falso)
+    assert odoo_client.cuenta_analitica_ot({"id": 9, "numero": "4173", "titulo": None}) == 41
+    assert buscado["dominio"] == [["aleste_ref", "=", "NEON-OT-INT-9"]]
