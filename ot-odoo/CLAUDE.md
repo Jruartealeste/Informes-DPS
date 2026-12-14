@@ -92,14 +92,59 @@ items del Estimado ya no se usa** para esto: los items se cargan en la app.
   motivo. Si anda: presupuesto a BORRADOR (sin `odoo_order_id`/`odoo_name`/`enviado_en`) y
   las tareas que estén en FALTA OK CLIENTE vuelven a PARA FACTURAR (`presupuestado` no se
   toca: viene del Sheet). Idempotente (pedido inexistente o ya anulado = éxito). Reenviar
-  crea otro pedido. Si una persona cancela o borra el pedido en Odoo, la app no se
-  entera sola (1.6), pero "Anular envío" igual libera las tareas (pedido cancelado o
-  inexistente = éxito). Los montos aceptan formato AR (`1.234,56`).
+  crea otro pedido. Si una persona cancela o borra el pedido en Odoo, la app lo
+  muestra (ver "Qué vuelve de Odoo") y "Anular envío" libera las tareas (pedido cancelado o
+  inexistente = éxito). El botón no aparece si el pedido ya está confirmado o facturado. Los montos aceptan formato AR (`1.234,56`).
 - Tests: `tests/test_presupuestos.py` (Odoo simulado). Para correr la suite
   hace falta `SYNC_TOKEN` en el entorno (acá no hay `.env`):
   `SYNC_TOKEN=x ../ot/.venv/Scripts/python.exe -m pytest tests`.
 - **Pendiente**: el pase a `ot/` (producción) es manual y recién cuando todo
   el circuito esté probado; incluye migrar prod ANTES del push.
+
+## Qué vuelve de Odoo: confirmado, facturado, cancelado (plan 1.6, 2026-12-14)
+
+**Pull desde la app** (`app/sync_odoo.py`, lectura en `odoo_client.estado_pedidos`): Odoo no
+llama a la app y no hubo que tocar `aleste_presupuesto`. Se lee al abrir la pestaña
+*Presupuestos* (todos los EN_ODOO del anunciante, 3 pedidos HTTP juntos, timeout 8 s) y el
+detalle de uno. Si Odoo no responde, la pantalla anda igual con lo último leído y un aviso.
+
+- Migración `e7c2a9f4d1b6`: `presupuestos.odoo_estado` (draft/sent/sale/cancel o
+  `inexistente`), `odoo_facturas` (números de las facturas posteadas), `odoo_sincronizado_en`;
+  `presupuesto_items.odoo_line_id` y `odoo_facturado`.
+- **Cada ítem sigue a SU línea** del `sale.order` (el id se guarda al enviar). Los enviados
+  antes se asocian por orden la primera vez que se leen, solo si la cantidad de líneas coincide;
+  si alguien agregó o borró líneas en Odoo no se adivina.
+- **Solo cuentan facturas POSTEADAS, netas de notas de crédito** (`account.move.line` con
+  `parent_state = posted`). Ojo: Odoo marca la línea como facturada (`qty_invoiced`,
+  `invoice_status`) apenas existe una factura **en borrador**; verificado en staging (S00041).
+- **Línea facturada completa → su tarea pasa a CERRADO** (el estado "ya facturada" que no se
+  toca a mano; antes lo ponía el agente según Advertys). Facturación parcial = se cierran solo
+  esas tareas; el badge dice `FACTURADO 1/2`. **Nunca se reabre sola**: una nota de crédito
+  posterior saca la marca del ítem, pero la tarea queda CERRADO.
+- **Confirmado sin facturar**: las tareas no cambian (siguen FALTA OK CLIENTE; no hay estado de
+  "aprobado" en la app); el presupuesto muestra `CONFIRMADO`.
+- **Cancelado o borrado en Odoo**: badge de alerta y aviso para usar "Anular envío"; no se
+  revierte solo.
+- El usuario técnico lee `sale.order`, `sale.order.line` y `account.move.line` (verificado con
+  su key, sin 403).
+- **Confirmado por Javier (2026-12-14)**: CERRADO (no FACTURADO) al facturar, no tocar las
+  tareas al confirmar, y no reabrir con nota de crédito.
+- Probado contra el Odoo local: P-5 (S00040, factura FA-A 00001-00000014) cerró sus 3 tareas
+  por el camino de asociación por orden; P-6 (S00041) con una factura posteada y otra en
+  borrador quedó `FACTURADO 1/2` y cerró solo la tarea posteada; al postear la segunda,
+  `FACTURADO` y las dos cerradas. Tests en `tests/test_presupuestos.py` (218 en total).
+- Las fechas de la vista del presupuesto salen en hora de Argentina (filtro `hora_ar`,
+  `templating.py`); antes "Enviado a Odoo el" mostraba UTC.
+- **La tarea muestra su presupuesto** (2026-12-14): en Tareas la columna "Presup" lleva
+  `P-<n>` con link al presupuesto (verde si su línea ya está facturada; tooltip con estado y
+  factura) en vez de Sí/No; el panel de la tarea muestra el presupuesto con su badge y llena
+  "Número de factura" con las facturas posteadas **de su línea**
+  (`presupuesto_items.odoo_facturas`, migración `f2b8d4a6c1e3`). **Abrir Tareas también lee
+  Odoo** (`sync_odoo.sincronizar_pendientes`, solo en la carga completa, no en cada refresco
+  de la tabla): solo presupuestos EN_ODOO del anunciante con algún ítem sin facturar, así que
+  una tarea facturada aparece CERRADO sin pasar por Presupuestos. Si Odoo no responde, Tareas
+  anda igual sin aviso (el aviso lo da Presupuestos). Ojo: los presupuestos ya facturados
+  completos antes de esta migración llenan su factura por línea recién al abrir Presupuestos.
 
 ## Qué se sacó y qué se quedó (2026-12-02)
 
@@ -131,7 +176,7 @@ del equipo, una guía sin valor hacia afuera: no sale en los presupuestos);
   a la pestaña; el detalle `/ordenes-trabajo/<n>` se mantiene y su "volver"
   apunta a la pestaña. El badge del menú cuenta las tareas por presupuestar
   (`sidebar_n_presup`, `templating.py`), no las OT.
-- Tests: 169 (se borraron los de Estimados, solicitudes de alta, sync y
+- Tests: 169 al 2026-12-02, 216 al 2026-12-14 (se borraron los de Estimados, solicitudes de alta, sync y
   catálogo de Advertys). Correr: `../ot/.venv/Scripts/python.exe -m pytest tests`
   (ya no hace falta `SYNC_TOKEN`).
 - Una tarea que está en un presupuesto no se puede anular (2026-12-03,

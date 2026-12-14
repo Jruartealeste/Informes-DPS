@@ -1,0 +1,9 @@
+{# Presup: si la tarea está en un presupuesto, su número (link al detalle) y si ya
+   se facturó; si no, la marca Sí/No que se elige al guardar. El click no abre el drawer. #}
+{% if t.presupuesto %}
+<a class="cell-presup is-si cell-presup--link{{ ' is-facturado' if t.presupuesto.facturado }}" href="/presupuestos/{{ t.presupuesto.id }}"
+   title="{{ t.presupuesto.numero }} · {{ t.presupuesto.badge }}{% if t.presupuesto.facturas %} · {{ t.presupuesto.facturas }}{% endif %}"
+   onclick="event.stopPropagation()">{{ t.presupuesto.numero }}</a>
+{% else %}
+<div class="cell-presup {{ 'is-si' if t.presup_label == 'Si' }}">{{ t.presup_label }}</div>
+{% endif %}

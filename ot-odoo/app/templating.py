@@ -145,6 +145,21 @@ templates.env.globals["static_version"] = static_version
 templates.env.globals["odoo_url"] = settings.odoo_url.rstrip("/")
 
 
+def fecha_hora_ar(dt) -> str:
+    """'dd/mm/aaaa HH:MM' en hora de Argentina (UTC-3 fijo): lo guardado es UTC
+    y el server de Vercel corre en UTC, así que no sirve astimezone() a secas."""
+    from datetime import timedelta, timezone
+
+    if dt is None:
+        return ""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m/%Y %H:%M")
+
+
+templates.env.filters["hora_ar"] = fecha_hora_ar
+
+
 def href_externo(valor: str | None) -> str | None:
     """URL apta para un <a href> a partir de un campo de texto libre (ej.
     link_drive), o None si no hay link usable. Solo http/https: un esquema

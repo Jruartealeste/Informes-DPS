@@ -12,16 +12,19 @@
   <header class="pd-cab">
     <div class="pd-cab__fila">
       <h1 class="pd-cab__titulo">P-{{ p.id }}</h1>
-      {% if p.estado.name == 'EN_ODOO' %}
-      <span class="badge badge--estimado-generado">EN ODOO · {{ p.odoo_name }}</span>
-      {% else %}
-      <span class="badge badge--estimado-borrador">BORRADOR</span>
-      {% endif %}
+      <span class="badge badge--{{ estado_odoo[1] }}">{{ estado_odoo[0] }}</span>
       <span class="pd-cab__cliente">{{ p.cliente.nombre }}</span>
     </div>
   </header>
 
   {% if error %}<p class="pd-error" role="alert">{{ error }}</p>{% endif %}
+  {% if aviso_sync %}<p class="pd-error" role="status">{{ aviso_sync }}</p>{% endif %}
+  {% if p.odoo_estado in ('cancel', 'inexistente') %}
+  <p class="pd-error" role="alert">
+    {{ p.odoo_name }} fue {{ 'cancelado' if p.odoo_estado == 'cancel' else 'borrado' }} en Odoo. Las tareas siguen tomadas por
+    este presupuesto: usá "Anular envío" para que vuelvan a PARA FACTURAR y el presupuesto a borrador.
+  </p>
+  {% endif %}
   {% if aviso_odoo and editable %}<p class="pd-error" role="status">{{ aviso_odoo }} El tarifario y los proveedores no se pueden cargar ahora.</p>{% endif %}
 
 {% if editable %}
@@ -304,7 +307,7 @@
       <ol class="pd-items pd-items--lectura">
         {% for it in p.items %}
         <li class="pd-item">
-          <p class="pd-desc-fija">{{ it.descripcion }}</p>
+          <p class="pd-desc-fija">{{ it.descripcion }}{% if it.odoo_facturado %} <span class="badge badge--odoo-facturado">FACTURADO</span>{% endif %}</p>
           {% if it.tarea %}<p class="pd-item__origen">Tarea de la OT {{ it.tarea.ot_interna.numero_interno }}</p>
           {% elif it.ot_interna %}<p class="pd-item__origen">Imputado a la OT {{ it.ot_interna.numero_interno }}</p>{% endif %}
           <p class="pd-item__origen">
@@ -335,15 +338,25 @@
         </div>
         {% endif %}
         <p class="pd-enviado">
-          Enviado a Odoo el {{ p.enviado_en.strftime('%d/%m/%Y a las %H:%M') if p.enviado_en }} como <strong>{{ p.odoo_name }}</strong>.
+          Enviado a Odoo el {{ p.enviado_en | hora_ar }} como <strong>{{ p.odoo_name }}</strong>.
           Desde acá ya no se edita.
         </p>
+        <dl class="pd-odoo-estado">
+          <dt>En Odoo</dt>
+          <dd>{{ {'draft': 'Presupuesto (sin confirmar)', 'sent': 'Enviado al cliente', 'sale': 'Confirmado por el cliente', 'cancel': 'Cancelado', 'inexistente': 'Borrado'}.get(p.odoo_estado, '—') }}</dd>
+          <dt>Facturas</dt>
+          <dd>{{ p.odoo_facturas or 'Ninguna posteada todavía' }}</dd>
+          {% if p.odoo_sincronizado_en %}<dt>Leído</dt><dd>{{ p.odoo_sincronizado_en | hora_ar }}</dd>{% endif %}
+        </dl>
         <a href="/odoo/ingresar?next={{ ('/odoo/action-sale.action_quotations_with_onboarding/' ~ p.odoo_order_id)|urlencode }}" target="_blank" rel="noopener" class="btn btn--primary pd-enviar">Abrir en Odoo</a>
         {% if p.notas %}<p class="pd-notas-fijas">{{ p.notas }}</p>{% endif %}
+        {# Odoo solo deja anular un pedido en borrador (o ya cancelado/borrado): confirmado o facturado, no se ofrece. #}
+        {% if p.odoo_estado in (None, 'draft', 'cancel', 'inexistente') and not p.items | selectattr('odoo_facturado') | list %}
         <form method="post" action="/presupuestos/{{ p.id }}/anular-envio"
               onsubmit="return confirm('¿Anular el envío? Se cancela {{ p.odoo_name }} en Odoo (solo si sigue en borrador allá) y las tareas vuelven a PARA FACTURAR. El presupuesto queda en borrador.');">
           <button type="submit" class="pd-eliminar">Anular envío (enviado por error)</button>
         </form>
+        {% endif %}
       </div>
     </aside>
   </div>

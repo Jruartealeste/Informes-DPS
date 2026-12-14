@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app import odoo_client
+from app import odoo_client, sync_odoo
 from app.cliente_ctx import cliente_activo
 from app.config import settings
 from app.db import get_db
@@ -169,6 +169,9 @@ def listado(request: Request, db: Session = Depends(get_db), vista: str = "por-p
         if cliente
         else []
     )
+    # Plan 1.6: al mirar los presupuestos se lee de Odoo si se confirmaron o facturaron.
+    aviso_odoo = sync_odoo.sincronizar(presupuestos) if vista == "presupuestos" else None
+    db.commit()
     return templates.TemplateResponse(
         request,
         "presupuestos/list.html",
@@ -179,7 +182,8 @@ def listado(request: Request, db: Session = Depends(get_db), vista: str = "por-p
             "n_ots": n_ots,
             "grupos": list(grupos.values()),
             "n_tareas": len(tareas),
-            "presupuestos": [{"p": p, "total": _total(p)} for p in presupuestos],
+            "presupuestos": [{"p": p, "total": _total(p), "estado": sync_odoo.estado_visible(p)} for p in presupuestos],
+            "aviso_odoo": aviso_odoo,
             **_ctx_base(request),
         },
     )
@@ -218,7 +222,8 @@ def crear(request: Request, tarea_id: list[int] = Form(default=[]), db: Session 
     return RedirectResponse(f"/presupuestos/{p.id}", status_code=303)
 
 
-def _render_detalle(request: Request, db: Session, p: Presupuesto, error: str | None = None):
+def _render_detalle(request: Request, db: Session, p: Presupuesto, error: str | None = None,
+                    aviso_sync: str | None = None):
     clientes_odoo: list[dict] = []
     tarifario: list[dict] = []
     proveedores: list[dict] = []
@@ -252,6 +257,8 @@ def _render_detalle(request: Request, db: Session, p: Presupuesto, error: str | 
             "links_de": _links_de,
             "ots": _ots_del_cliente(db, p.cliente_id) if p.estado == EstadoPresupuesto.BORRADOR else [],
             "odoo_url": settings.odoo_url.rstrip("/"),
+            "estado_odoo": sync_odoo.estado_visible(p),
+            "aviso_sync": aviso_sync,
             **_ctx_base(request),
         },
         status_code=422 if error else 200,
@@ -260,7 +267,10 @@ def _render_detalle(request: Request, db: Session, p: Presupuesto, error: str | 
 
 @router.get("/presupuestos/{presupuesto_id}")
 def detalle(presupuesto_id: int, request: Request, db: Session = Depends(get_db)):
-    return _render_detalle(request, db, _presupuesto_o_404(db, presupuesto_id))
+    p = _presupuesto_o_404(db, presupuesto_id)
+    aviso = sync_odoo.sincronizar([p])  # plan 1.6: confirmado, facturado o cancelado en Odoo
+    db.commit()
+    return _render_detalle(request, db, p, aviso_sync=aviso)
 
 
 @router.post("/presupuestos/{presupuesto_id}")
@@ -435,6 +445,11 @@ def _enviar_a_odoo(p: Presupuesto) -> str | None:
     p.odoo_order_id = res.id
     p.odoo_name = res.name
     p.enviado_en = datetime.now(timezone.utc)
+    p.odoo_estado = "draft"
+    # Una línea por ítem, en el mismo orden: así cada tarea sigue a SU línea (1.6).
+    if len(res.line_ids) == len(p.items):
+        for it, lid in zip(p.items, res.line_ids):
+            it.odoo_line_id = lid
     for i in p.items:
         if i.tarea is not None:
             i.tarea.presupuestado = True
@@ -461,6 +476,11 @@ def anular_envio(presupuesto_id: int, request: Request, db: Session = Depends(ge
     p.odoo_order_id = None
     p.odoo_name = None
     p.enviado_en = None
+    p.odoo_estado = p.odoo_facturas = p.odoo_sincronizado_en = None
+    for i in p.items:
+        i.odoo_line_id = None
+        i.odoo_facturado = False
+        i.odoo_facturas = None
     for i in p.items:
         # Solo las que el envío movió; `presupuestado` viene del Sheet y no se toca.
         if i.tarea is not None and i.tarea.estado_facturacion == EstadoFacturacion.FALTA_OK_CLIENTE:

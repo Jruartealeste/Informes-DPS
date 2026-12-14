@@ -151,6 +151,12 @@ class Presupuesto(Base):
     odoo_order_id: Mapped[int | None]
     odoo_name: Mapped[str | None] = mapped_column(String(40))
     enviado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Lo que la app lee de Odoo después de enviar (plan 1.6, app/sync_odoo.py):
+    # estado del sale.order (draft/sent/sale/cancel, o "inexistente" si lo
+    # borraron), números de las facturas posteadas y cuándo se leyó.
+    odoo_estado: Mapped[str | None] = mapped_column(String(20))
+    odoo_facturas: Mapped[str | None] = mapped_column(Text)
+    odoo_sincronizado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuarios.id"))
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     actualizado_en: Mapped[datetime] = mapped_column(
@@ -191,6 +197,12 @@ class PresupuestoItem(Base):
     proveedor_odoo_id: Mapped[int | None]
     proveedor_nombre: Mapped[str | None] = mapped_column(String(200))
     costo_unitario: Mapped[float | None] = mapped_column(Numeric(14, 2))
+    # Línea del sale.order en Odoo (se guarda al enviar) y si ya está facturada
+    # completa con facturas POSTEADAS (neto de notas de crédito). Plan 1.6.
+    odoo_line_id: Mapped[int | None]
+    odoo_facturado: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Números de las facturas (y NC) posteadas de esa línea: se muestran en la tarea.
+    odoo_facturas: Mapped[str | None] = mapped_column(Text)
 
     presupuesto: Mapped["Presupuesto"] = relationship(back_populates="items")
     tarea: Mapped["Tarea | None"] = relationship()

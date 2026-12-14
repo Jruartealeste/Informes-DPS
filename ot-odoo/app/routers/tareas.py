@@ -16,6 +16,7 @@ from app.models import (
     EstadoFacturacion,
     EstadoTarea,
     OtInterna,
+    PresupuestoItem,
     Tarea,
     TareaResponsable,
     TareaTipoTarea,
@@ -48,6 +49,7 @@ def _cargar_tareas(db: Session, cliente_id: int) -> list[Tarea]:
             selectinload(Tarea.tipos).joinedload(TareaTipoTarea.tipo_tarea),
             selectinload(Tarea.responsables).joinedload(TareaResponsable.responsable),
             selectinload(Tarea.mails),
+            selectinload(Tarea.presupuesto_item).joinedload(PresupuestoItem.presupuesto),
         )
         .order_by(Tarea.id)
     )
@@ -244,6 +246,16 @@ def raiz(request: Request, db: Session = Depends(get_db)):
 
 @router.get("/tareas")
 def tareas_home(request: Request, db: Session = Depends(get_db)):
+    # Plan 1.6: al abrir Tareas se lee de Odoo si se facturó algo pendiente, así
+    # una tarea facturada aparece CERRADO sin pasar por Presupuestos. Solo en la
+    # carga completa (no en cada refresco de la tabla). Si Odoo no responde, sigue
+    # con lo último leído (el aviso lo da la pantalla de Presupuestos).
+    cliente = cliente_activo(request, db)
+    if cliente:
+        from app import sync_odoo
+
+        sync_odoo.sincronizar_pendientes(db, cliente.id)
+        db.commit()
     ctx = _contexto_tabla(db, request)
     ctx["tema"] = request.cookies.get("tema", "dark")
     ctx["densidad"] = request.cookies.get("densidad", "1") != "0"

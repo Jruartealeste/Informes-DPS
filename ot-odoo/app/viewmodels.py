@@ -24,16 +24,16 @@ def parsear_estado(enum_cls, valor: str, nombre: str, *, vacio_es_none: bool = F
 
 
 def parsear_facturacion_manual(valor: str, actual: EstadoFacturacion | None = None) -> EstadoFacturacion:
-    """Estado de facturación elegido a mano en la app. CERRADO solo lo fija el
-    agente de IA (sync con Advertys, cuando el Estimado ya está facturado): a
-    mano no se puede poner ni sacar. Guardar sin cambiarlo (CERRADO -> CERRADO)
+    """Estado de facturación elegido a mano en la app. CERRADO solo lo fija la
+    lectura de Odoo (app/sync_odoo.py, cuando la línea del presupuesto tiene
+    factura posteada): a mano no se puede poner ni sacar. Guardar sin cambiarlo (CERRADO -> CERRADO)
     sí, para poder editar otros campos de la tarea."""
     estado = parsear_estado(EstadoFacturacion, valor, "Facturación")
     cerrado = EstadoFacturacion.CERRADO
     if estado == cerrado and actual != cerrado:
-        raise HTTPException(403, "CERRADO lo fija el agente de IA según Advertys; no se puede elegir a mano.")
+        raise HTTPException(403, "CERRADO lo pone la app cuando la tarea se factura en Odoo; no se puede elegir a mano.")
     if actual == cerrado and estado != cerrado:
-        raise HTTPException(403, "La tarea está CERRADA por el agente de IA (ya facturada); no se puede cambiar a mano.")
+        raise HTTPException(403, "La tarea está CERRADA (ya facturada en Odoo); no se puede cambiar a mano.")
     return estado
 
 
@@ -171,6 +171,25 @@ def tarea_vm(t: Tarea) -> dict:
 
     necesita_revision = bool(t.ot_ambigua) or t.fecha_pedido is None or not tipos
 
+    # Presupuesto donde está la tarea (2026-12-14): número, estado en Odoo y
+    # la(s) factura(s) posteada(s) de su línea.
+    presupuesto = None
+    item = t.presupuesto_item
+    if item is not None and item.presupuesto is not None:
+        from app.sync_odoo import estado_visible
+
+        p = item.presupuesto
+        badge, clase = estado_visible(p)
+        presupuesto = {
+            "id": p.id,
+            "numero": f"P-{p.id}",
+            "odoo_name": p.odoo_name,
+            "badge": badge,
+            "badge_clase": clase,
+            "facturas": item.odoo_facturas,
+            "facturado": item.odoo_facturado,
+        }
+
     return {
         "id": t.id,
         "version": version_tarea(t),
@@ -206,6 +225,7 @@ def tarea_vm(t: Tarea) -> dict:
         "motivo_no_anulable": motivo_no_anulable(t) or "",
         "advertencia_anular": advertencia_anular(t),
         "presupuestado": t.presupuestado,
+        "presupuesto": presupuesto,
         "fila_sheet_original": t.fila_sheet_original,
         "mails": [mail_vm(m) for m in t.mails],
         "responsables_con_mail": responsables_con_mail(t),

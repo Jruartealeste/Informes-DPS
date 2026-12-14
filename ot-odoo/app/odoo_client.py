@@ -8,7 +8,7 @@ en un VPS propio; decidido con Javier 2026-12-14). La key y el token de ingreso
 no salen nunca hacia un host que no se haya nombrado a propósito.
 """
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from urllib.parse import urlparse
 
@@ -37,6 +37,24 @@ class PresupuestoOdoo:
     id: int
     name: str
     creado: bool  # False = ya existía (reintento), no se duplicó
+    # Ids de las líneas (sale.order.line, sin secciones ni notas) en el orden del
+    # pedido = el orden de los ítems con que se creó. Plan 1.6.
+    line_ids: list[int] = field(default_factory=list)
+
+
+@dataclass
+class LineaOdoo:
+    id: int
+    cantidad: float
+    facturada: float  # neta de notas de crédito, solo facturas posteadas
+    facturas: list[str] = field(default_factory=list)  # números de las posteadas de esta línea
+
+
+@dataclass
+class EstadoPedido:
+    estado: str  # draft / sent / sale / cancel
+    lineas: list[LineaOdoo]
+    facturas: list[str]  # números de facturas y notas de crédito posteadas
 
 
 _HOSTS_LOCALES = ("127.0.0.1", "localhost", "::1")
@@ -57,7 +75,7 @@ def verificar_odoo_url() -> None:
         raise OdooError(f"ODOO_URL apunta a {settings.odoo_url!r}: a un Odoo remoto solo por https.")
 
 
-def _llamar(modelo: str, metodo: str, **params):
+def _llamar(modelo: str, metodo: str, *, _timeout: float = 20, **params):
     verificar_odoo_url()
     if not settings.odoo_api_key:
         raise OdooError("Falta ODOO_API_KEY en el .env.")
@@ -66,7 +84,7 @@ def _llamar(modelo: str, metodo: str, **params):
             f"{settings.odoo_url.rstrip('/')}/json/2/{modelo}/{metodo}",
             json=params,
             headers={"Authorization": f"bearer {settings.odoo_api_key}"},
-            timeout=20,
+            timeout=_timeout,
         )
     except httpx.HTTPError as exc:
         raise OdooError(f"No se pudo conectar con Odoo ({type(exc).__name__}).") from exc
@@ -210,7 +228,8 @@ def crear_presupuesto(
              ot_interna {id, numero, titulo}: cuenta analítica de la línea}]"""
     existente = _llamar("sale.order", "search_read", domain=[["aleste_ref", "=", ref]], fields=["name"], limit=1)
     if existente:
-        return PresupuestoOdoo(existente[0]["id"], existente[0]["name"], creado=False)
+        return PresupuestoOdoo(existente[0]["id"], existente[0]["name"], creado=False,
+                               line_ids=_lineas_del_pedido(existente[0]["id"]))
     cuentas: dict[int, int] = {}
     lineas = []
     for it in items:
@@ -225,7 +244,62 @@ def crear_presupuesto(
         vals["client_order_ref"] = titulo[:200]
     nuevo = _llamar("sale.order", "create", vals_list=[vals])[0]
     nombre = _llamar("sale.order", "read", ids=[nuevo], fields=["name"])[0]["name"]
-    return PresupuestoOdoo(nuevo, nombre, creado=True)
+    return PresupuestoOdoo(nuevo, nombre, creado=True, line_ids=_lineas_del_pedido(nuevo))
+
+
+def _lineas_del_pedido(order_id: int) -> list[int]:
+    """Ids de las líneas de producto del pedido, en el orden en que se ven
+    (sequence, id): el mismo en que la app las mandó."""
+    filas = _llamar(
+        "sale.order.line", "search_read", domain=[["order_id", "=", order_id], ["display_type", "=", False]],
+        fields=["id"], order="sequence, id",
+    )
+    return [f["id"] for f in filas]
+
+
+def estado_pedidos(order_ids: list[int], timeout: float = 8) -> dict[int, EstadoPedido]:
+    """Qué pasó en Odoo con presupuestos ya enviados (plan 1.6), en 3 pedidos
+    HTTP para todos juntos. Un id que no vuelve es un pedido borrado en Odoo.
+
+    Solo cuentan las facturas POSTEADAS: Odoo marca una línea como facturada
+    (qty_invoiced / invoice_status) apenas existe una factura en borrador, y la
+    app cierra tareas con esto, que no se deshace a mano. Las notas de crédito
+    posteadas restan."""
+    if not order_ids:
+        return {}
+    pedidos = _llamar(
+        "sale.order", "search_read", domain=[["id", "in", list(order_ids)]], fields=["state"], _timeout=timeout
+    )
+    lineas = _llamar(
+        "sale.order.line", "search_read",
+        domain=[["order_id", "in", list(order_ids)], ["display_type", "=", False]],
+        fields=["order_id", "product_uom_qty"], order="order_id, sequence, id", _timeout=timeout,
+    )
+    facturado = _llamar(
+        "account.move.line", "search_read",
+        domain=[["sale_line_ids.order_id", "in", list(order_ids)], ["parent_state", "=", "posted"],
+                ["display_type", "=", "product"], ["move_type", "in", ["out_invoice", "out_refund"]]],
+        fields=["sale_line_ids", "quantity", "move_type", "move_name"], order="id", _timeout=timeout,
+    )
+    neto: dict[int, float] = {}
+    facturas: dict[int, list[str]] = {}
+    por_linea: dict[int, list[str]] = {}
+    orden_de_linea = {l["id"]: l["order_id"][0] for l in lineas}
+    for f in facturado:
+        signo = -1 if f["move_type"] == "out_refund" else 1
+        for lid in f["sale_line_ids"]:
+            neto[lid] = neto.get(lid, 0.0) + signo * f["quantity"]
+            if f["move_name"] not in por_linea.setdefault(lid, []):
+                por_linea[lid].append(f["move_name"])
+            oid = orden_de_linea.get(lid)
+            if oid is not None and f["move_name"] not in facturas.setdefault(oid, []):
+                facturas[oid].append(f["move_name"])
+    resultado = {p["id"]: EstadoPedido(p["state"], [], facturas.get(p["id"], [])) for p in pedidos}
+    for l in lineas:
+        ep = resultado.get(l["order_id"][0])
+        if ep is not None:
+            ep.lineas.append(LineaOdoo(l["id"], l["product_uom_qty"], neto.get(l["id"], 0.0), por_linea.get(l["id"], [])))
+    return resultado
 
 
 def anular_presupuesto(order_id: int, ref: str) -> None:

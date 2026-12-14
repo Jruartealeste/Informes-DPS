@@ -44,6 +44,7 @@ def test_normalizar_links_solo_http_y_sin_repetidos():
     assert normalizar_links(None) is None
 
 
+ESTADO_PEDIDOS_REAL = odoo_client.estado_pedidos
 TARIFARIO = [{"id": 501, "name": "Diseño gráfico - pieza simple", "code": "TAR-001", "price": 120000.0}]
 PROVEEDORES = [{"id": 77, "name": "Productora Sur SRL", "vat": "30111111113"}]
 
@@ -53,6 +54,11 @@ def catalogo_de_odoo(monkeypatch):
     monkeypatch.setattr(odoo_client, "listar_tarifario", lambda: TARIFARIO)
     monkeypatch.setattr(odoo_client, "listar_proveedores", lambda: PROVEEDORES)
     monkeypatch.setattr(odoo_client, "listar_clientes", lambda *a, **k: [])
+    # Plan 1.6: por defecto Odoo dice "sigue en borrador, sin facturas".
+    monkeypatch.setattr(
+        odoo_client, "estado_pedidos",
+        lambda ids, **k: {i: odoo_client.EstadoPedido("draft", [], []) for i in ids},
+    )
 
 
 @pytest.fixture
@@ -417,13 +423,16 @@ def test_cuenta_analitica_se_crea_una_vez_por_ot_y_va_en_la_linea(monkeypatch):
             return [9]
         if (modelo, metodo) == ("sale.order", "read"):
             return [{"name": "S00009"}]
+        if (modelo, metodo) == ("sale.order.line", "search_read"):
+            return [{"id": 100}, {"id": 101}]
         raise AssertionError((modelo, metodo))
 
     monkeypatch.setattr(odoo_client, "_llamar", falso)
     monkeypatch.setattr(odoo_client, "_producto", lambda ref: 13)
     ot = {"id": 7, "numero": "4162", "titulo": "Campaña"}
     base = {"tipo": "PROPIA", "descripcion": "x", "cantidad": 1, "precio_unitario": 1, "ot_interna": ot}
-    odoo_client.crear_presupuesto("OT-APP-1", 5, [base, dict(base)])
+    res = odoo_client.crear_presupuesto("OT-APP-1", 5, [base, dict(base)])
+    assert res.line_ids == [100, 101]
     assert [c for c in llamadas if c == ("account.analytic.account", "create")] == [("account.analytic.account", "create")]
     assert falso.vals["aleste_ref"] == "OT-INT-7" and falso.vals["plan_id"] == 3 and falso.vals["partner_id"] == 5
     assert falso.vals["name"] == "OT 4162 - Campaña"
@@ -559,3 +568,208 @@ def test_odoo_client_anular_es_idempotente(monkeypatch, en_odoo, espera_llamada)
     monkeypatch.setattr(odoo_client, "_llamar", falso)
     odoo_client.anular_presupuesto(5, "OT-APP-3")
     assert ("aleste_anular_desde_app" in llamadas) == espera_llamada
+
+
+# --- Lo que vuelve de Odoo: confirmado, facturado, cancelado (plan 1.6, 2026-12-14) ---
+
+L = odoo_client.LineaOdoo
+
+
+def _enviar_tres(client, db_session, tareas, monkeypatch, line_ids=(901, 902)):
+    """Envía un presupuesto con las 2 tareas de ALUAR; Odoo devuelve sus líneas."""
+    monkeypatch.setattr(
+        odoo_client, "crear_presupuesto",
+        lambda **k: odoo_client.PresupuestoOdoo(id=77, name="S00077", creado=True, line_ids=list(line_ids)),
+    )
+    monkeypatch.setattr(odoo_client, "listar_clientes", lambda *a, **k: [{"id": 9, "name": "ALUAR SA", "vat": "30"}])
+    p = _armar(client, db_session, [tareas[0].id, tareas[1].id])
+    data = _form(p, accion="enviar", odoo_partner_id="9", precio=["100", "50"], cantidad=["1", "2"], links=["", ""])
+    assert client.post(f"/presupuestos/{p.id}", data=data, follow_redirects=False).status_code == 303
+    return p.id
+
+
+def _odoo_dice(monkeypatch, estado="sale", lineas=(), facturas=()):
+    monkeypatch.setattr(
+        odoo_client, "estado_pedidos",
+        lambda ids, **k: {i: odoo_client.EstadoPedido(estado, list(lineas), list(facturas)) for i in ids},
+    )
+
+
+def _estados(db_session, pid):
+    db_session.expire_all()
+    p = db_session.get(Presupuesto, pid)
+    return p, [i.tarea.estado_facturacion for i in p.items]
+
+
+def test_enviar_guarda_la_linea_de_odoo_de_cada_item(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    p, _ = _estados(db_session, pid)
+    assert [i.odoo_line_id for i in p.items] == [901, 902]
+    assert p.odoo_estado == "draft"
+
+
+def test_confirmado_sin_facturar_no_cambia_las_tareas(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 0), L(902, 2, 0)])
+    html = client.get(f"/presupuestos/{pid}").text
+    assert "CONFIRMADO · S00077" in html and "Confirmado por el cliente" in html
+    p, estados = _estados(db_session, pid)
+    assert estados == [EstadoFacturacion.FALTA_OK_CLIENTE] * 2
+    assert p.odoo_sincronizado_en is not None
+
+
+def test_facturacion_parcial_cierra_solo_la_tarea_de_esa_linea(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 1), L(902, 2, 1)], ["FA-A 00001-00000020"])
+    html = client.get("/presupuestos?vista=presupuestos").text
+    assert "FACTURADO 1/2 · S00077" in html and "FA-A 00001-00000020" in html
+    p, estados = _estados(db_session, pid)
+    assert estados == [EstadoFacturacion.CERRADO, EstadoFacturacion.FALTA_OK_CLIENTE]
+    assert [i.odoo_facturado for i in p.items] == [True, False]
+    assert p.odoo_facturas == "FA-A 00001-00000020"
+
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 1), L(902, 2, 2)], ["FA-A 00001-00000020", "FA-A 00001-00000021"])
+    assert "FACTURADO · S00077" in client.get(f"/presupuestos/{pid}").text
+    _, estados = _estados(db_session, pid)
+    assert estados == [EstadoFacturacion.CERRADO] * 2
+    # Confirmado y facturado: Odoo no dejaría anular, así que el botón no se ofrece.
+    assert "anular-envio" not in client.get(f"/presupuestos/{pid}").text
+
+
+def test_nota_de_credito_no_reabre_la_tarea(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 1), L(902, 2, 2)])
+    client.get(f"/presupuestos/{pid}")
+    # Nota de crédito posteada sobre la 901: el neto facturado vuelve a 0.
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 0), L(902, 2, 2)], ["FA-A 1", "NC-A 1"])
+    client.get(f"/presupuestos/{pid}")
+    p, estados = _estados(db_session, pid)
+    assert [i.odoo_facturado for i in p.items] == [False, True]
+    assert estados == [EstadoFacturacion.CERRADO] * 2  # CERRADO no se deshace solo
+
+
+def test_cancelado_en_odoo_avisa_y_no_libera_solo(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    _odoo_dice(monkeypatch, "cancel", [L(901, 1, 0), L(902, 2, 0)])
+    html = client.get(f"/presupuestos/{pid}").text
+    assert "CANCELADO EN ODOO" in html and "Anular envío" in html
+    _, estados = _estados(db_session, pid)
+    assert estados == [EstadoFacturacion.FALTA_OK_CLIENTE] * 2
+
+
+def test_borrado_en_odoo(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    monkeypatch.setattr(odoo_client, "estado_pedidos", lambda ids, **k: {})
+    assert "BORRADO EN ODOO" in client.get(f"/presupuestos/{pid}").text
+    assert _estados(db_session, pid)[0].odoo_estado == "inexistente"
+
+
+def test_odoo_caido_muestra_lo_ultimo_leido(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+
+    def caido(ids, **k):
+        raise odoo_client.OdooError("No se pudo conectar con Odoo (ConnectError).")
+
+    monkeypatch.setattr(odoo_client, "estado_pedidos", caido)
+    for url in (f"/presupuestos/{pid}", "/presupuestos?vista=presupuestos"):
+        r = client.get(url)
+        assert r.status_code == 200 and "No se pudo leer el estado en Odoo" in r.text
+
+
+def test_presupuesto_viejo_sin_lineas_se_asocia_por_orden(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch, line_ids=())
+    p, _ = _estados(db_session, pid)
+    assert [i.odoo_line_id for i in p.items] == [None, None]
+    _odoo_dice(monkeypatch, "sale", [L(5, 1, 1), L(6, 2, 0)])
+    client.get(f"/presupuestos/{pid}")
+    p, estados = _estados(db_session, pid)
+    assert [i.odoo_line_id for i in p.items] == [5, 6]
+    assert estados == [EstadoFacturacion.CERRADO, EstadoFacturacion.FALTA_OK_CLIENTE]
+
+
+def test_lineas_que_no_coinciden_no_se_adivinan(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch, line_ids=())
+    _odoo_dice(monkeypatch, "sale", [L(5, 1, 1), L(6, 2, 2), L(7, 1, 1)])  # alguien agregó una línea
+    client.get(f"/presupuestos/{pid}")
+    p, estados = _estados(db_session, pid)
+    assert [i.odoo_line_id for i in p.items] == [None, None]
+    assert estados == [EstadoFacturacion.FALTA_OK_CLIENTE] * 2
+
+
+def test_anular_envio_limpia_lo_leido_de_odoo(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    _odoo_dice(monkeypatch, "cancel", [L(901, 1, 0), L(902, 2, 0)])
+    client.get(f"/presupuestos/{pid}")
+    monkeypatch.setattr(odoo_client, "anular_presupuesto", lambda order_id, ref: None)
+    assert client.post(f"/presupuestos/{pid}/anular-envio", follow_redirects=False).status_code == 303
+    p, estados = _estados(db_session, pid)
+    assert p.odoo_estado is None and p.odoo_sincronizado_en is None
+    assert [i.odoo_line_id for i in p.items] == [None, None]
+    assert estados == [EstadoFacturacion.PARA_FACTURAR] * 2
+
+
+def test_estado_pedidos_cuenta_solo_posteadas_y_resta_notas_de_credito(monkeypatch):
+    pedidos = {}
+
+    def falso(modelo, metodo, **k):
+        pedidos[modelo] = k
+        if modelo == "sale.order":
+            return [{"id": 40, "state": "sale"}]
+        if modelo == "sale.order.line":
+            return [{"id": 65, "order_id": [40, "S00040"], "product_uom_qty": 6.0},
+                    {"id": 66, "order_id": [40, "S00040"], "product_uom_qty": 1.0}]
+        return [
+            {"sale_line_ids": [65], "quantity": 6.0, "move_type": "out_invoice", "move_name": "FA-A 1"},
+            {"sale_line_ids": [66], "quantity": 1.0, "move_type": "out_invoice", "move_name": "FA-A 1"},
+            {"sale_line_ids": [66], "quantity": 1.0, "move_type": "out_refund", "move_name": "NC-A 1"},
+        ]
+
+    monkeypatch.setattr(odoo_client, "_llamar", falso)
+    r = ESTADO_PEDIDOS_REAL([40, 41])
+    assert set(r) == {40}  # el 41 no volvió: borrado en Odoo
+    assert [(l.id, l.cantidad, l.facturada) for l in r[40].lineas] == [(65, 6.0, 6.0), (66, 1.0, 0.0)]
+    assert r[40].facturas == ["FA-A 1", "NC-A 1"]
+    assert [l.facturas for l in r[40].lineas] == [["FA-A 1"], ["FA-A 1", "NC-A 1"]]
+    assert ["parent_state", "=", "posted"] in pedidos["account.move.line"]["domain"]
+
+
+# --- La tarea muestra su presupuesto y su factura (2026-12-14) ---
+
+def test_tareas_muestra_el_presupuesto_y_lee_odoo_al_abrir(client, db_session, tareas, monkeypatch):
+    pid = _enviar_tres(client, db_session, tareas, monkeypatch)
+    pedidos = []
+
+    def odoo(ids, **k):
+        pedidos.append(list(ids))
+        return {i: odoo_client.EstadoPedido("sale", [L(901, 1, 1, ["FA-A 00001-00000020"]), L(902, 2, 0)],
+                                            ["FA-A 00001-00000020"]) for i in ids}
+
+    monkeypatch.setattr(odoo_client, "estado_pedidos", odoo)
+    html = client.get("/tareas").text
+    assert pedidos == [[77]]  # abrir Tareas leyó Odoo
+    assert f'href="/presupuestos/{pid}"' in html and f">P-{pid}</a>" in html
+    _, estados = _estados(db_session, pid)
+    assert estados == [EstadoFacturacion.CERRADO, EstadoFacturacion.FALTA_OK_CLIENTE]
+
+    detalle = client.get(f"/tareas/{tareas[0].id}").text
+    assert f"P-{pid}" in detalle and "FACTURADO 1/2 · S00077" in detalle
+    assert "FA-A 00001-00000020" in detalle
+    assert "Todavía sin facturar en Odoo." in client.get(f"/tareas/{tareas[1].id}").text
+
+    # Ya facturado completo: Tareas no vuelve a preguntarle a Odoo por ese presupuesto.
+    _odoo_dice(monkeypatch, "sale", [L(901, 1, 1), L(902, 2, 2)])
+    client.get("/tareas")
+    pedidos.clear()
+    monkeypatch.setattr(odoo_client, "estado_pedidos", odoo)
+    client.get("/tareas")
+    assert pedidos == []
+
+
+def test_tareas_anda_aunque_odoo_no_responda(client, db_session, tareas, monkeypatch):
+    _enviar_tres(client, db_session, tareas, monkeypatch)
+
+    def caido(ids, **k):
+        raise odoo_client.OdooError("No se pudo conectar con Odoo (ConnectError).")
+
+    monkeypatch.setattr(odoo_client, "estado_pedidos", caido)
+    assert client.get("/tareas").status_code == 200

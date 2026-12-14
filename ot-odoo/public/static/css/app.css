@@ -2784,6 +2784,19 @@ select.chip-fac {
   background: var(--ok-soft);
   color: var(--ok-text);
 }
+/* Retorno de Odoo (plan 1.6): facturado = cerrado; cancelado/borrado = hay que actuar. */
+.badge--odoo-facturado {
+  background: var(--ok);
+  color: var(--bg);
+}
+.badge--odoo-alerta {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+.presup-facturas { display: block; margin-top: 3px; font: 11px var(--mono); color: var(--muted); }
+.pd-odoo-estado { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+.pd-odoo-estado dt { color: var(--muted); }
+.pd-odoo-estado dd { margin: 0; }
 
 .card--facturacion-grupo {
   flex: 1 1 580px;

@@ -133,6 +133,7 @@
 
 {% elif vista == 'presupuestos' %}
 
+{% if aviso_odoo %}<p class="pd-error" role="status">{{ aviso_odoo }}</p>{% endif %}
 <div class="card presup-listas">
   {% if presupuestos %}
   <table class="presup-tabla">
@@ -145,8 +146,8 @@
         <td>{{ r.p.items|length }}</td>
         <td class="presup-num">$ {{ ('{:,.2f}'.format(r.total)).replace(',', 'X').replace('.', ',').replace('X', '.') }}</td>
         <td>
-          {% if r.p.estado.name == 'EN_ODOO' %}<span class="badge badge--estimado-generado">EN ODOO · {{ r.p.odoo_name }}</span>
-          {% else %}<span class="badge badge--estimado-borrador">BORRADOR</span>{% endif %}
+          <span class="badge badge--{{ r.estado[1] }}">{{ r.estado[0] }}</span>
+          {% if r.p.odoo_facturas %}<small class="presup-facturas">{{ r.p.odoo_facturas }}</small>{% endif %}
         </td>
       </tr>
       {% endfor %}

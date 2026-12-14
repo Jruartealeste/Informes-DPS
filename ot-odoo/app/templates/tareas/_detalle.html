@@ -154,12 +154,26 @@
           </div>
         </div>
 
+        {% if det and det.presupuesto %}
+        <div class="field">
+          <div class="field__label">Presupuesto</div>
+          <div class="tarea-presup">
+            <a href="/presupuestos/{{ det.presupuesto.id }}">{{ det.presupuesto.numero }}</a>
+            <span class="badge badge--{{ det.presupuesto.badge_clase }}">{{ det.presupuesto.badge }}</span>
+          </div>
+        </div>
+        {% endif %}
         <div class="factura-block">
           <div class="factura-block__label">Número de factura
           <span class="info-tip">
             <button type="button" class="info-tip__btn" aria-expanded="false" aria-label="Más información">?</button>
-            <span class="info-tip__panel" role="note">Se completa cuando se factura en Odoo.</span>
+            <span class="info-tip__panel" role="note">Se completa cuando se factura en Odoo (solo facturas posteadas de la línea de esta tarea).</span>
           </span></div>
+          {% if det and det.presupuesto and det.presupuesto.facturas %}
+          <div class="factura-block__valor">{{ det.presupuesto.facturas }}</div>
+          {% elif det and det.presupuesto %}
+          <div class="field-hint">Todavía sin facturar en Odoo.</div>
+          {% endif %}
         </div>
 
         {% if det and det.mails %}
