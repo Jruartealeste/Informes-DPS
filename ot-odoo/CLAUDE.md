@@ -30,6 +30,11 @@ es el último paso. La misma copia sigue en Neon ("Aleste new OT app", `.env.neo
 pero la app ya no la usa. Servidor: `preview_start({name: "ot-odoo-copia"})` (puerto
 **8000**, el del redirect de Google; login real; sin Gmail; prefijo `COPIA-` en Odoo).
 **Son datos reales**: sin `--reset`; lo que se cargue acá no está en la app de producción.
+La copia **no corre alembic sola** (`servidor_copia.py`): migrarla a mano con su
+`DATABASE_URL` y respaldo antes. 2026-12-14: migrada a `f2b8d4a6c1e3` (respaldo previo en
+`C:\Users\javie\backups-aleste\ot-copia-2026-12-14\`) y probado el circuito 1.6 con una tarea
+real: P-2 (tarea 53, ALUAR, OT 4192, 3 h diseñador $ 145.050,00) → S00042 → factura
+FA-A 00001-00000017 en staging → al abrir Tareas, tarea 53 en CERRADO con su factura.
 
 ## Relación con `ot/`
 
